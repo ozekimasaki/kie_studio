@@ -169,37 +169,17 @@ function entitlementsPath(ctx: DmgContext): string | null {
   return existsSync(adjacent) ? adjacent : null
 }
 
-function isAlreadySigned(path: string): boolean {
-  const result = spawnSync('codesign', ['-d', path], {
-    stdio: 'ignore',
-    env: process.env,
-  })
-  return result.status === 0
-}
-
-function signTarget(target: SigningTarget, identity: string, entitlements: string | null): void {
-  // Nested Mach-O files (e.g. Electrobun's pre-signed bun) carry a cdhash-anchored
-  // designated requirement; preserving it across an ad-hoc re-sign invalidates the
-  // bundle seal. Binaries keep entitlements only; bundle roots keep full metadata.
-  const args = ['--force', '--sign', identity]
-  // macOS 26's codesign rejects --preserve-metadata outright when the input has
-  // no existing signature; unsigned targets (Electrobun skips its own signing)
-  // must be signed fresh.
-  if (isAlreadySigned(target.path)) {
-    const preserved =
-      target.kind === 'binary' ? 'entitlements' : 'entitlements,requirements,flags,runtime'
-    args.push(`--preserve-metadata=${preserved}`)
-  }
-  if (entitlements && target.kind === 'bundle') args.push('--entitlements', entitlements)
-  if (process.env.ELECTROBUN_HARDENED_RUNTIME === '1' && target.kind === 'bundle') args.push('--options', 'runtime')
-  args.push(target.path)
-  run('codesign', args)
-}
-
 export function signApp(appPath: string, ctx: DmgContext): void {
   const identity = process.env.ELECTROBUN_CODESIGN_IDENTITY ?? '-'
   const entitlements = entitlementsPath(ctx)
-  for (const target of signingTargets(appPath)) signTarget(target, identity, entitlements)
+  // macOS 26's codesign treats signing a bundle's main executable as a
+  // whole-bundle operation and aborts while any nested Mach-O is still
+  // unsigned, so per-file signing passes are unreliable across OS versions.
+  // --deep signs nested code bottom-up in one pass on every macOS.
+  const args = ['--force', '--deep', '--sign', identity]
+  if (entitlements) args.push('--entitlements', entitlements)
+  if (process.env.ELECTROBUN_HARDENED_RUNTIME === '1') args.push('--options', 'runtime')
+  run('codesign', args.concat([appPath]))
   run('codesign', ['--verify', '--strict', '--verbose=2', appPath])
 }
 

@@ -120,6 +120,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Synchronize release version
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: npx tsx scripts/release-version.ts sync --version "$VERSION"
