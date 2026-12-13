@@ -336,15 +336,17 @@ apptmp="$tmp_root/apptmp"
 mkdir -p "$home/Library/Application Support" "$userdata" "$apptmp"
 touch "$app_log"
 
+# The Electrobun x64 launcher (Zig) crashes in process.EnvMap.copy when
+# launched with empty-value environment variables, so do not pass
+# --env "KEY=" here. The clean runner/home environment leaves both
+# KIE_API_KEY and RELEASE_BASE_URL unset (health asserts hasKey == false).
 open -n -g -a "$copied_app" \
   --stdout "$app_log" --stderr "$app_log" \
   --env "HOME=$home" \
   --env "CFFIXED_USER_HOME=$home" \
   --env "TMPDIR=$apptmp" \
   --env "STUDIO_USER_DATA_PATH=$userdata" \
-  --env "SYNC_MODELS_ON_START=0" \
-  --env "RELEASE_BASE_URL=" \
-  --env "KIE_API_KEY="
+  --env "SYNC_MODELS_ON_START=0"
 
 # ps shows fully resolved paths (/private/var, /private/tmp); normalize the
 # expected executable path the same way before matching.
