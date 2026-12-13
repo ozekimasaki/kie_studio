@@ -353,13 +353,16 @@ exe_path="$exe_dir/$(basename "$copied_app")/Contents/MacOS/$executable"
 for _ in {1..150}; do
   # The awk `exit` can SIGPIPE ps; with pipefail that would abort the script.
   # Some macOS versions show the launcher's re-exec with trailing arguments,
-  # so accept an exact match or the executable path as a prefix.
-  app_pid="$(ps -axo pid=,command= | awk -v path="$exe_path" '{candidate=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", candidate); if (candidate == path || substr(candidate, 1, length(path) + 1) == path " ") {print $1; exit}}')" || true
+  # so accept an exact match or the executable path as a prefix. -ww disables
+  # ps column truncation (the runner default cut long app paths at ~80 chars
+  # on macos-26-intel, so the command line never matched).
+  app_pid="$(ps -axww -o pid=,command= | awk -v path="$exe_path" '{candidate=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", candidate); if (candidate == path || substr(candidate, 1, length(path) + 1) == path " ") {print $1; exit}}')" || true
   [[ -n "$app_pid" ]] && break
   sleep 0.2
 done
 if [[ -z "$app_pid" ]]; then
-  ps -axo pid=,command= | grep -F 'KIE STUDIO.app/Contents/MacOS/' >>"$app_log" 2>/dev/null || true
+  pgrep -fl 'KIE STUDIO.app/Contents/MacOS' >>"$app_log" 2>/dev/null || true
+  ps -axww -o pid=,command= | grep -F 'KIE STUDIO.app/Contents/MacOS/' >>"$app_log" 2>/dev/null || true
   for rep in $(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -mmin -5 2>/dev/null | head -n 3); do
     printf '\n--- crash report %s ---\n' "$rep" >>"$app_log"
     sed -n '1,120p' "$rep" >>"$app_log" 2>/dev/null || true
