@@ -12,14 +12,14 @@ For specific topics, browse the **Categories** section.
 
 Most-linked pages that serve as knowledge hubs:
 
-- [Architecture](wiki://architecture) — 7 incoming links
+- [Architecture](wiki://architecture) — 8 incoming links
 - [Core Concepts](wiki://core-concepts) — 6 incoming links
+- [Frontend](wiki://frontend) — 6 incoming links
 - [Server API](wiki://server-api) — 6 incoming links
-- [Frontend](wiki://frontend) — 5 incoming links
+- [Catalog Sync](wiki://catalog-sync) — 4 incoming links
 - [Getting Started](wiki://getting-started) — 3 incoming links
-- [Catalog Sync](wiki://catalog-sync) — 3 incoming links
-- [Client Lib](wiki://client-lib) — 3 incoming links
 - [Agent Mode](wiki://agent-mode) — 3 incoming links
+- [Client Lib](wiki://client-lib) — 2 incoming links
 - [Kie Integration](wiki://kie-integration) — 2 incoming links
 
 ## Categories
@@ -46,11 +46,11 @@ Most-linked pages that serve as knowledge hubs:
 
 ## Recent Changes
 
-- lint: architecture
+- pages update: getting-started
+- pages update: architecture
+- pages update: catalog-sync
 - lint: frontend
-- lint: catalog-sync
 - ingest: overview
-- ingest: getting-started
 - ingest: core-concepts
 - ingest: server-api
 - ingest: prompt-optimize

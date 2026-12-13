@@ -8,7 +8,7 @@ A Studio for **IMAGE / VIDEO / AUDIO** generation powered by kie.ai's Market API
 
 - Vite + React 19 + Tailwind CSS v4
 - Hono API (runs on Bun runtime; API key stays server-side only)
-- Electrobun desktop edition (native webview + Bun main process, delta auto-update)
+- Electrobun desktop edition (native webview + Bun main process)
 - Model catalog integrating docs OpenAPI and dedicated workflows
 - Dynamic forms for reference upload / numeric / checkbox fields
 - Unified generation & status management across Market / Suno / Veo / Runway
@@ -56,17 +56,18 @@ npm run desktop:build:stable   # Stable build
 - **Distribution**:
   - **Windows**: Inno Setup installer `canary-win-x64-KIESTUDIO-Setup.exe` (primary channel). Generated via `npm run desktop:installer:win`. Registered in Add/Remove Programs with icon, version, and publisher; includes uninstaller and Start Menu/Desktop shortcuts. Per-user install (`%LocalAppData%\ai.kie.studio\<channel>\app`), no admin required. User DB (`studio.db`) is never removed on uninstall.
   - **Linux**: `.deb` (`canary-linux-x64-KIESTUDIO-<version>.deb`) is the primary installer. Electrobun itself only emits tar.gz, so `scripts/build-linux-deb.mjs` (`npm run desktop:installer:deb`) wraps the run tree into a `.deb`. The tar.gz (`canary-linux-x64-KIESTUDIO-canary-Setup.tar.gz`) is still published. Installs to `/opt/kie-studio/<channel>/`.
-  - Auto-update artifacts (`tar.zst` + `update.json` + patch) are served from `RELEASE_BASE_URL` as before (independent of Inno Setup).
+  - **macOS**: architecture-specific DMGs (`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`). They contain a normal app bundle, are ad-hoc signed, and are not notarized. Copy the app to Applications before launching.
 - **App icon**: `assets/icon-master.svg` (K monogram motif) is converted via `npm run icons` to `icon.ico` (Windows, multi-size) / `icon.png` (Linux, 512px) / `icon.iconset` (macOS, convert to .icns with iconutil) and referenced in `electrobun.config.ts`. On Windows, `scripts/embed-win-icon.mjs` embeds the icon into launcher.exe post-build to avoid Electrobun's rcedit path-resolution bug (also re-embedded during installer build).
 - **Supported architectures**:
+  - macOS: arm64 and x64, built and smoke-tested on separate native runners.
   - Windows: x64 only. ARM Windows runs the x64 build via OS-level emulation, so no separate build is needed.
   - Linux: x64 distribution only. arm64 is supported by Electrobun but cross-build is unavailable; deferred until an arm64 build environment/CI is secured.
-- **Unsigned distribution OS warnings**: No code signing or notarization is performed.
-  - macOS: Right-click → "Open" on first launch, or allow via System Settings > Privacy & Security.
+- **Unsigned distribution OS warnings**: macOS apps are ad-hoc signed but not Developer ID signed or notarized.
+  - macOS: after the first launch is blocked, open System Settings > Privacy & Security > Open Anyway.
   - Windows: SmartScreen → "More info" → "Run anyway".
   - Linux: Grant execute permission.
-- **Auto-update**: Set `RELEASE_BASE_URL` to a static host to enable delta updates (bsdiff + zstd) on launch. Silently skipped when unset. Use `canary` for daily testing, `stable` for production.
-- Each OS build must run on that OS (no cross-build). CI example: `.github/workflows/release.yml` (tag push triggers 3-OS matrix build, publishes to GitHub Releases).
+- **Auto-update**: Release publication does not enable Electrobun auto-update. CI keeps `RELEASE_BASE_URL` empty; full-update archives and `update.json` remain in the release for compatibility, while differential patches are disabled.
+- Each OS build must run on that OS (no cross-build). `.github/workflows/release.yml` verifies the exact tag, builds four targets (macOS arm64/x64, Windows x64, Linux x64), smoke-tests both DMGs, and publishes one GitHub Release only after every target succeeds.
 
 ## Model Catalog Sync
 
@@ -75,7 +76,7 @@ On `npm run dev` startup, the catalog auto-syncs from docs if stale (default: ol
 - Skipped if fresh (no full sync on every `tsx watch` restart)
 - Force sync: `SYNC_MODELS_FORCE=1 npm run dev` or `npm run sync:models -- --force`
 - Disable startup sync: `SYNC_MODELS_ON_START=0`
-- The bundled snapshot (`src/data/catalog.json`) is refreshed daily by `.github/workflows/catalog-sync.yml` (PR) and again at release time by `.github/workflows/release.yml` so desktop builds ship current Market models.
+- The bundled snapshot (`src/data/catalog.json`) is refreshed daily by `.github/workflows/catalog-sync.yml`. After the required checks and one approval, the low-risk PR is merged by the PAT identity; `.github/workflows/stable-release.yml` then allocates a stable patch tag and `.github/workflows/release.yml` builds that exact committed snapshot. Release-time network re-sync is not performed.
 - Installed desktop apps also recheck docs.kie.ai on every launch (and every 6 hours while running) and write the result to userData `catalog.json`.
 
 Manual sync:
@@ -146,6 +147,7 @@ Regenerates `src/data/catalog.json` from [llms.txt](https://docs.kie.ai/llms.txt
 | `KIE_API_KEY` | Optional. kie.ai API key (desktop app can save via settings; stored key takes priority) |
 | `PORT` | API port (default `8787`) |
 | `STUDIO_DB_PATH` | Optional. Override SQLite path (desktop sets automatically; dev uses `data/studio.db`) |
+| `STUDIO_USER_DATA_PATH` | Optional. Override the desktop userData root for isolated smoke tests |
 | `RELEASE_BASE_URL` | Optional. Static host URL for Electrobun auto-update (empty to disable) |
 | `XAI_API_KEY` | Optional. Agent-mode Grok (builtin xai) and Grok CLI when not logged in |
 | `SYNC_MODELS_ON_START` | `0` to disable startup sync (default on) |
@@ -218,8 +220,11 @@ scripts/embed-win-icon.mjs     # Post-build icon embed into launcher.exe + tar.z
 scripts/build-win-installer.mjs # tar.zst extract → icon embed → Inno Setup compile
 scripts/collect-release.mjs    # Collect build artifacts into persistent release/
 scripts/sync-models.ts  # Catalog sync CLI
+scripts/package-macos-dmg.ts # Signed normal-app DMG packaging
+scripts/smoke-macos-dmg.sh   # macOS mount/copy/detach/launch verification
 cli/                    # kiestudio CLI (Studio API client; results land in Gallery)
-.github/workflows/release.yml  # 3-OS matrix build + Releases publish
+.github/workflows/release.yml  # 4-target verified build + Releases publish
+.github/workflows/stable-release.yml # Approved catalog merge -> stable tag
 .indexion/wiki/         # Project knowledge base (indexion wiki)
 ```
 

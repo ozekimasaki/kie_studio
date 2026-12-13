@@ -8,7 +8,7 @@
 
 - Vite + React 19 + Tailwind CSS v4
 - Hono API（Bun 运行时启动；API 密钥仅存于服务端）
-- Electrobun 桌面版（原生 webview + Bun 主进程，增量自动更新）
+- Electrobun 桌面版（原生 webview + Bun 主进程）
 - 集成 docs OpenAPI 与专用 workflow 的模型目录
 - 参考文件上传 / 数值 / 复选框的动态表单
 - Market / Suno / Veo / Runway 生成与状态的统一管理
@@ -56,17 +56,18 @@ npm run desktop:build:stable   # Stable 构建
 - **分发形式**：
   - **Windows**：Inno Setup 安装包 `canary-win-x64-KIESTUDIO-Setup.exe`（首选渠道）。通过 `npm run desktop:installer:win` 生成。在"添加或删除程序"中注册图标、版本和发布者信息；附带卸载程序及开始菜单/桌面快捷方式。Per-user 安装（`%LocalAppData%\ai.kie.studio\<channel>\app`），无需管理员权限。卸载时不会删除用户 DB（`studio.db`）。
   - **Linux**：`.deb`（`canary-linux-x64-KIESTUDIO-<version>.deb`）为第一安装包。Electrobun 本身只输出 tar.gz，因此由 `scripts/build-linux-deb.mjs`（`npm run desktop:installer:deb`）从运行树后段生成 `.deb`。tar.gz（`canary-linux-x64-KIESTUDIO-canary-Setup.tar.gz`）仍一并发布。安装路径为 `/opt/kie-studio/<channel>/`。
-  - 自动更新产物（`tar.zst` + `update.json` + patch）照常从 `RELEASE_BASE_URL` 分发（不依赖 Inno Setup）。
+  - **macOS**：按架构提供 DMG（`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`）。内含普通 App bundle，已 ad-hoc 签名但未公证。启动前请复制到 Applications。
 - **应用图标**：`assets/icon-master.svg`（K 字母组合图案）通过 `npm run icons` 转换为 `icon.ico`（Windows，多尺寸）/ `icon.png`（Linux，512px）/ `icon.iconset`（macOS，用 iconutil 转 .icns），并在 `electrobun.config.ts` 中引用。Windows 上由 `scripts/embed-win-icon.mjs` 在构建后将图标嵌入 launcher.exe，以规避 Electrobun 的 rcedit 路径解析 bug（安装包构建时同样重新嵌入）。
 - **支持架构**：
+  - macOS：arm64 和 x64，分别在不同原生 runner 上构建并做启动验证。
   - Windows：仅 x64。ARM Windows 通过 OS 级模拟运行 x64 版本，无需单独构建。
   - Linux：仅分发 x64。arm64 受 Electrobun 支持但无法交叉构建；待 arm64 构建环境/CI 就绪后另行处理。
-- **未签名分发的系统警告**：未进行代码签名或公证。
-  - macOS：首次右键 → "打开"，或在"系统设置 > 隐私与安全性"中允许。
+- **未签名分发的系统警告**：macOS App 已 ad-hoc 签名，但未使用 Developer ID 签名或公证。
+  - macOS：首次启动被阻止后，请在"系统设置 > 隐私与安全性 > 仍要打开"中允许。
   - Windows：SmartScreen → "更多信息" → "仍要运行"。
   - Linux：授予执行权限。
-- **自动更新**：将 `RELEASE_BASE_URL` 设为静态托管地址即可启用启动时增量更新（bsdiff + zstd）。未设置时静默跳过。日常测试用 `canary`，正式发布用 `stable` 频道。
-- 各 OS 构建须在对应 OS 上执行（不支持交叉构建）。CI 示例：`.github/workflows/release.yml`（tag push 触发 3 OS 矩阵构建，发布至 GitHub Releases）。
+- **自动更新**：发布 Release 不会启用 Electrobun 自动更新。CI 保持 `RELEASE_BASE_URL` 为空；完整更新 archive 和 `update.json` 仍随 Release 提供以保持兼容，差分 patch 已禁用。
+- 各 OS 构建须在对应 OS 上执行（不支持交叉构建）。`.github/workflows/release.yml` 会验证 exact tag，构建 4 个 target（macOS arm64/x64、Windows x64、Linux x64），启动验证两个 DMG，然后只发布一个 GitHub Release。
 
 ## 模型目录同步
 
@@ -75,7 +76,7 @@ npm run desktop:build:stable   # Stable 构建
 - 目录新鲜则跳过（`tsx watch` 重启不会每次全量同步）
 - 强制同步：`SYNC_MODELS_FORCE=1 npm run dev` 或 `npm run sync:models -- --force`
 - 禁用启动同步：`SYNC_MODELS_ON_START=0`
-- 随包快照（`src/data/catalog.json`）由 `.github/workflows/catalog-sync.yml` 每日开 PR 更新，并在 `.github/workflows/release.yml` 打标签构建前再同步一次，写入桌面包。
+- 随包快照（`src/data/catalog.json`）由 `.github/workflows/catalog-sync.yml` 每日开 PR 更新。必需 CI 和 1 个批准完成后，由 PAT identity 合并 low-risk PR；`.github/workflows/stable-release.yml` 分配 stable patch tag，`.github/workflows/release.yml` 构建该 committed snapshot。发布时不再从网络重新同步。
 - 已安装的桌面端每次启动都会再次核对 docs.kie.ai（运行中每 6 小时一次），结果写入 userData 的 `catalog.json`。
 
 手动同步：
@@ -146,6 +147,7 @@ npm run sync:models -- --force
 | `KIE_API_KEY` | 可选。kie.ai API 密钥（桌面版可通过设置保存；存储密钥优先） |
 | `PORT` | API 端口（默认 `8787`） |
 | `STUDIO_DB_PATH` | 可选。覆盖 SQLite 路径（桌面版自动设置；开发用 `data/studio.db`） |
+| `STUDIO_USER_DATA_PATH` | 可选。为隔离开启验证覆盖桌面版 userData 根目录 |
 | `RELEASE_BASE_URL` | 可选。Electrobun 自动更新的静态托管 URL（留空禁用） |
 | `XAI_API_KEY` | 可选。Agent 模式 Grok（内置 xai）以及 Grok CLI 未登录时的认证 |
 | `SYNC_MODELS_ON_START` | `0` 禁用启动同步（默认开启） |
@@ -218,8 +220,11 @@ scripts/embed-win-icon.mjs     # 构建后图标嵌入 launcher.exe + tar.zst �
 scripts/build-win-installer.mjs # tar.zst 解压 → 图标嵌入 → Inno Setup 编译
 scripts/collect-release.mjs    # 将构建产物收集到持久 release/ 目录
 scripts/sync-models.ts  # 目录同步 CLI
+scripts/package-macos-dmg.ts # 已签名普通 App 的 DMG 打包
+scripts/smoke-macos-dmg.sh   # macOS mount/copy/detach/launch 验证
 cli/                    # kiestudio CLI（Studio API 客户端，结果进入 Gallery）
-.github/workflows/release.yml  # 3 OS 矩阵构建 + Releases 发布
+.github/workflows/release.yml  # 4 target 验证构建 + Releases 发布
+.github/workflows/stable-release.yml # 已批准目录合并 → stable tag
 .indexion/wiki/         # 项目知识库（indexion wiki）
 ```
 

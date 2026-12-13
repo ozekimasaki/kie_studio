@@ -17,6 +17,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 concurrency:
   group: low-risk-automerge-${{ github.event.pull_request.number }}
@@ -30,10 +31,20 @@ jobs:
     steps:
       - name: Evaluate and reserve auto-merge
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CATALOG_SYNC_TOKEN }}
+          CATALOG_SYNC_TOKEN: ${{ secrets.CATALOG_SYNC_TOKEN }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
+            echo "fork PR: skip"; exit 0
+          fi
+          if [[ -z "$CATALOG_SYNC_TOKEN" ]]; then
+            echo "::error::CATALOG_SYNC_TOKEN is required for the actual auto-merge actor."
+            exit 1
+          fi
+
           pr=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body,isDraft,reviewDecision,files,labels,headRefName,isCrossRepository)
 
           if [[ "$(jq -r .isDraft <<<"$pr")" == "true" ]]; then

@@ -26,6 +26,7 @@ npm run dev
 | `SYNC_MODELS_ON_START` | `0` で起動時同期を無効化 |
 | `SYNC_MODELS_FORCE` | `1` で強制同期 |
 | `SYNC_CONCURRENCY` | 同期並列数（既定 12、最大 32） |
+| `STUDIO_USER_DATA_PATH` | デスクトップ検証時のみ userData の root を上書き |
 
 ## よく使うコマンド
 
@@ -34,13 +35,30 @@ npm run dev
 npm test
 npm run lint
 npm run build
+npm run check:catalog
 npm run sync:models
 npm run sync:models -- --ignore-age
 npm run sync:models -- --force
 npm run kiestudio -- --help
 ```
 
-起動時同期は既存カタログが古い場合だけ実行し、失敗時も既存カタログで起動を続ける。同梱 `src/data/catalog.json` は毎日の catalog-sync workflow と release タグ CI が自動更新する。
+起動時同期は既存カタログが古い場合だけ実行し、失敗時も既存カタログで起動を続ける。同梱 `src/data/catalog.json` は毎日の catalog-sync PR が更新し、承認後の low-risk merge から stable tag / build / publish が自動実行される。release 時ネットワーク再同期は行わない。
+
+macOS DMG をローカルで検証する場合は macOS と `zstd` が必要:
+
+```bash
+npm run desktop:build:stable
+npm run smoke:macos -- \
+  --dmg artifacts/stable-macos-arm64-KIESTUDIO.dmg \
+  --archive artifacts/stable-macos-arm64-KIESTUDIO.app.tar.zst \
+  --update-json artifacts/stable-macos-arm64-update.json \
+  --version "$(node -p "require('./package.json').version")" \
+  --channel stable \
+  --arch arm64 \
+  --catalog src/data/catalog.json
+```
+
+Intel Mac では `stable-macos-x64-*` と `--arch x64` を使う。DMG は ad-hoc 署名済みだが未公証のため、初回ブロック後は「システム設定 > プライバシーとセキュリティ > このまま開く」を選択する。
 
 ## CLI
 

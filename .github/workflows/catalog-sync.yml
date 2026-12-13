@@ -20,19 +20,32 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
-  # `gh workflow run ci.yml` で PR ブランチの CI を起動するため
-  actions: write
+  issues: write
 
 jobs:
   sync:
     name: sync bundled catalog
     runs-on: ubuntu-latest
     steps:
+      - name: Require catalog token
+        env:
+          CATALOG_SYNC_TOKEN: ${{ secrets.CATALOG_SYNC_TOKEN }}
+        run: |
+          if [[ -z "$CATALOG_SYNC_TOKEN" ]]; then
+            echo "::error::CATALOG_SYNC_TOKEN is required so PR checks and downstream release workflows run."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          # Optional PAT so the catalog PR still triggers CI (GITHUB_TOKEN PRs do not).
-          token: ${{ secrets.CATALOG_SYNC_TOKEN || github.token }}
+          token: ${{ secrets.CATALOG_SYNC_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -40,7 +53,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install
+        run: npm ci
 
       - name: Sync catalog from docs.kie.ai
         run: |
@@ -50,9 +63,12 @@ jobs:
             bun run sync:models -- --ignore-age
           fi
 
+      - name: Validate catalog
+        run: npm run check:catalog
+
       - name: Open or update catalog PR
         env:
-          GH_TOKEN: ${{ secrets.CATALOG_SYNC_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.CATALOG_SYNC_TOKEN }}
         run: |
           set -euo pipefail
           git add src/data/catalog.json
@@ -90,9 +106,8 @@ jobs:
           # 低リスク PR の無人マージ経路:
           # 1. ラベルで Reviewer（Cursor Automation）に低リスク判定の根拠を渡す
           # 2. auto-merge を予約する（branch protection の required check + 承認1 が揃った時点で GitHub がマージ）
-          # 3. GITHUB_TOKEN が開いた PR では pull_request イベントが発火しないため、CI を明示的に起動する
+          # 3. PAT で merge actor を保証し、main push から stable-release を発火させる
           gh pr edit "$pr_number" --add-label "low-risk" --add-label "auto-merge"
           if ! gh pr merge "$pr_number" --auto --squash; then
             echo "::warning::auto-merge を予約できませんでした（allow_auto_merge と branch protection を確認）。PR #$pr_number は手動マージ待ちです。"
           fi
-          gh workflow run ci.yml --ref chore/catalog-sync

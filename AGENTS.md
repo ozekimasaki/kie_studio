@@ -254,6 +254,8 @@ npm run desktop:package:linux:canary  # Linux 再パッケージ（bun 駆動 / 
 npm run desktop:build:linux:canary    # Linux フルビルド（vite build + electrobun build、bun 駆動）
 npm run desktop:installer:win   # Windows Inno Setup インストーラー生成（要 Inno Setup 6）
 npm run desktop:installer:deb   # Linux .deb 生成（要 Linux/WSL + dpkg-deb、bun 駆動）
+npm run check:catalog           # catalog integrity と raw SHA-256
+npm run smoke:macos -- --help   # macOS DMG 実起動検証（要 macOS / zstd）
 npm run icons                   # assets/icon-master.svg → icon.ico / icon.png / icon.iconset
 npm run dev:web          # Vite のみ
 npm run lint             # oxlint（設定: .oxlintrc.json）
@@ -272,7 +274,7 @@ npm run kiestudio -- --help  # CLI（bun cli/index.ts）
 
 ## 触るときの注意
 
-- カタログ同期は dev 起動時に古いときだけ走る（毎回フル同期しない）。パッケージ済みデスクトップは起動のたびに llms.txt を確認し、起動中は 6 時間おきに再確認する。同梱 `src/data/catalog.json` は `.github/workflows/catalog-sync.yml`（毎日 PR）と `release.yml`（タグビルド前に1回、失敗しても既存スナップショットで続行）が自動更新する
+- カタログ同期は dev 起動時に古いときだけ走る（毎回フル同期しない）。パッケージ済みデスクトップは起動のたびに llms.txt を確認し、起動中は 6 時間おきに再確認する。同梱 `src/data/catalog.json` は `.github/workflows/catalog-sync.yml` が毎日 PR で更新し、承認後の low-risk merge から `.github/workflows/stable-release.yml` → tag CI が自動リリースする。release CI は committed snapshot を再同期せずそのままビルドする
 - Seedance 等のリファレンスキー名・メンションタグは末尾スペースや表記ゆれに敏感
 - 履歴は bun:sqlite（既定 `data/studio.db`、デスクトップは `STUDIO_DB_PATH` で userData 配下）。ピン上限・インポート正規化・入力復元の安全策を維持する
 - provider / operation 差分は `server/kie/adapters/` で正規化し、共通 task/history 契約を維持する
@@ -287,12 +289,15 @@ npm run kiestudio -- --help  # CLI（bun cli/index.ts）
 ### デスクトップ配布（Electrobun + Inno Setup）
 
 - **Windows の第一導線は Inno Setup**（`installer/win/kie-studio.iss` + `scripts/build-win-installer.mjs`）。Electrobun 純正 Setup.exe は ARP 未登録・アンインストーラー不完全のため採用しない。インストール先は Electrobun 既定（`%LocalAppData%\ai.kie.studio\<ch>\app`）と完全一致させ、自動アップデート期待パスを維持する。
+- **macOS は通常 App の標準 DMG**（`scripts/package-macos-dmg.ts`）。Electrobun の自己展開型 DMG は使わず、arm64 / x64 を別々のネイティブランナーでビルドする。App と archive は ad-hoc 署名し、`scripts/smoke-macos-dmg.sh` で mount → copy → detach → launch → health / models / catalog hash を検証する。Developer ID 署名・公証は未設定で、初回起動は「システム設定 > プライバシーとセキュリティ > このまま開く」が必要。
 - **ユーザー DB を壊すな（最重要）**: `studio.db`（+ WAL/SHM）はインストール先 `app\` の**親**（`...\<ch>\`）にある。アンインストールで `app\` のみ削除し、親ディレクトリには絶対に触れないこと（DB 破壊の破滅的行為）。
 - **アイコン**: `assets/icon-master.svg`（K モノグラム）→ `npm run icons`（sharp + png-to-ico）で `icon.ico`/`icon.png`。Electrobun 本体は rcedit のパス解決バグ（CI ビルドパス参照）で `build.win.icon` の埋め込みに失敗するため、ビルド直後に `scripts/embed-win-icon.mjs` が launcher.exe へ自前で rcedit 埋め込み + tar.zst を再パッケージする（失敗してもビルドは続行、ショートカット/ARP の app.ico で可視アイコンは担保）。インストーラービルド時（`build-win-installer.mjs`）にも staging の launcher.exe へ再埋め込みする。
 - **arm64**: win-arm64 は x64 版が OS エミュレーションで動作するため個別ビルド不要。linux-arm64 はクロスビルド不可のため一旦見送り。Electrobun 自体の Linux 出力は tar.gz のみ（`.deb`/AppImage 非対応）だが、`scripts/build-linux-deb.mjs`（`npm run desktop:installer:deb`）が tar.gz ではなく `build/<ch>-linux-x64/` の実行ツリーから `dpkg-deb` で `.deb` を自前生成する（Windows の Inno Setup と同じく後段ラップ）。`.deb` は Linux/WSL 上でのみビルド可能。インストール先は `/opt/kie-studio/<ch>/`、`.desktop`/アイコンは `/usr/share/` 配下。
 - **release/ 集積**: Electrobun はビルドごとに `artifacts/` を削除・再生成し他プラットフォーム成果物が消えるため、`scripts/collect-release.mjs` が永続的な `release/` へコピーする（ファイル名のプラットフォーム接頭辞で衝突せず両方蓄積）。
 - **WSL での Linux ビルド**: WSL に node が無くてもよい（native Linux Bun のみで完結）。win/linux ビルドはこの点で統一されている——`desktop:*:linux:*` スクリプトは `bun` で vite/electrobun の bin を直接実行する（bin の node shebang を回避）。`bun run desktop:package:linux:canary` → `bun run desktop:installer:deb canary` で `.deb` まで生成できる。`icons`（sharp）は Linux ではスキップ——`assets/icon.png` はコミット済みで `electrobun.config.ts` の `linux.icon` がそれを使う。`better-sqlite3` は test 専用（server は `bun:sqlite`）なので build には不要。カタログ同期は win/linux 共通で `STUDIO_CATALOG_PATH`（userData の writable path）に bundle スナップショットを seed して動く（`src/bun/index.ts`）。バンドルの `syncedAt` が userData より新しければ再 seed する。
-- **リリース CI（`.github/workflows/release.yml`）**: `v*` tag の push で、先に docs.kie.ai から同梱 catalog を1回同期してから mac/win/linux を並列ビルドし GitHub Releases へ公開する（`v*-canary`/`-beta`/`-rc` は canary prerelease、それ以外は stable）。Linux ジョブは electrobun build 後に `scripts/build-linux-deb.mjs` を実行し、生成した `.deb` を `artifacts/` へコピーして配布物に含める（`dpkg-deb` は Ubuntu ランナーに同梱）。`app.version`（`electrobun.config.ts`）は `package.json` の version と揃える。新しい canary は version を上げて `v<version>-canary` tag を push する。
+- **リリース CI（`.github/workflows/release.yml`）**: `v*` tag push / workflow_dispatch を起点に、exact tag で lint / test / types / build / catalog integrity を検証してから macOS arm64/x64・Windows x64・Linux x64 を並列ビルドする。macOS は両 DMG の実起動検証が必須。全 platform の manifest / checksum が成功した場合だけ、単一 publish job が draft Release を作成して全 asset を upload し、stable は latest、canary/beta/rc は prerelease として公開する。`v*-canary`/`-beta`/`-rc` は canary channel。tag の numeric version を正として disposable workspace の `package.json` / lockfile / `electrobun.config.ts` を同期し、main へ version bump commit は push しない。Linux は既存の `.deb`、Windows は既存の Inno Setup を再利用する。
+
+- **自動化の認証**: repo secret `CATALOG_SYNC_TOKEN`（catalog PR / auto-merge、Contents R/W + Pull requests R/W + Issues R/W）と `RELEASE_TOKEN`（stable tag、Contents W）を必須にする。GITHUB_TOKEN へフォールバックしない。PAT identity は branch protection を回避する管理者権限を持たせない。
 
 ### リリース失敗時の最小回復手順
 
@@ -336,20 +341,20 @@ node scripts/collect-release.mjs
 
 #### 3. 再デプロイ（GitHub Releases / タグ）
 
-CI が失敗した場合は、修正後にタグを再 push する。
+CI が失敗した場合は、同じ tag / commit の release workflow を再実行する。公開済み tag は動かさない。
 
 ```bash
-# バージョン確認（electrobun.config.ts と package.json が一致していること）
-# 修正後、タグを打ち直す
-git tag -f v<version>-canary       # 既存タグの上書き
-git push origin v<version>-canary --force
+gh workflow run release.yml --ref v<version>-canary
+# stable の再採番・再実行は merged catalog PR を指定する
+gh workflow run stable-release.yml -f pr=<merged-catalog-pr-number>
 ```
 
 確認ポイント:
-- `package.json` の version と `electrobun.config.ts` の `app.version` が一致していること
+- release workspace の `package.json` / lockfile / `electrobun.config.ts` の version が tag の numeric version と一致すること
 - タグ名が `v<version>-canary` / `v<version>` の形式であること
 - GitHub Actions のリリースワークフローが緑で完了すること
 - GitHub Releases の該当リリースに全プラットフォーム成果物がアップロードされていること
+- 既存 tag の `-f` / force push は禁止。修正版は新しい patch version で公開する
 
 #### 回復の判断基準
 
@@ -360,7 +365,7 @@ git push origin v<version>-canary --force
 | Electrobun ビルド | `npm run desktop:build:canary` | `artifacts/` に成果物 |
 | Inno Setup | `npm run desktop:installer:win` | `release/` に `.exe` |
 | .deb パッケージ | `bun run desktop:installer:deb canary` | `release/` に `.deb` |
-| CI / GitHub Releases | タグ再 push | ワークフロー成功 + 全成果物アップロード |
+| CI / GitHub Releases | `gh workflow run release.yml --ref <same-tag>` | ワークフロー成功 + 全成果物アップロード |
 
 ## Cursor Cloud specific instructions
 

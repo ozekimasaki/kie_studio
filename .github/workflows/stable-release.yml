@@ -1,0 +1,130 @@
+name: stable-release
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Merged catalog PR number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write
+
+concurrency:
+  group: stable-catalog-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: tag stable catalog release
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require release token
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [[ -z "$RELEASE_TOKEN" ]]; then
+            echo "::error::RELEASE_TOKEN is required to create the stable tag."
+            exit 1
+          fi
+
+      - name: Evaluate merged catalog PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.pr || github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          pr=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json merged,baseRefName,isCrossRepository,files,labels,mergeCommit)
+          if ! jq -e '
+            .merged == true and
+            .baseRefName == "main" and
+            .isCrossRepository == false and
+            ([.files[].path] == ["src/data/catalog.json"]) and
+            any(.labels[]; .name == "low-risk") and
+            (.mergeCommit.oid != null)
+          ' <<<"$pr" >/dev/null; then
+            echo "::error::PR is not an eligible merged low-risk catalog-only PR."
+            exit 1
+          fi
+          sha=$(jq -r '.mergeCommit.oid' <<<"$pr")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout merge commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.pr.outputs.sha }}
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Allocate or reuse stable tag
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          COMMIT: ${{ steps.pr.outputs.sha }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            allocation=$(npx tsx scripts/release-version.ts allocate \
+              --commit "$COMMIT" --repo "$GITHUB_REPOSITORY")
+            tag=$(jq -r '.tag' <<<"$allocation")
+            version=$(jq -r '.version' <<<"$allocation")
+            reused=$(jq -r '.reused' <<<"$allocation")
+
+            if [[ "$reused" == "true" ]]; then
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              echo "reused=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" "$COMMIT" \
+              -m "chore(release): stable $version" \
+              -m "kie-source-sha=$COMMIT"
+            if git push origin "refs/tags/$tag"; then
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              echo "reused=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            git tag -d "$tag" >/dev/null
+            git fetch --tags origin
+            echo "Tag allocation raced on attempt $attempt; retrying."
+          done
+          echo "::error::Could not allocate a unique stable tag."
+          exit 1
+
+      - name: Redispatch existing tag
+        if: steps.release.outputs.reused == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh workflow run release.yml --ref "$TAG"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Stable catalog release"
+            echo "- Tag: ${{ steps.release.outputs.tag }}"
+            echo "- Version: ${{ steps.release.outputs.version }}"
+            echo "- Source: ${{ steps.pr.outputs.sha }}"
+          } >> "$GITHUB_STEP_SUMMARY"

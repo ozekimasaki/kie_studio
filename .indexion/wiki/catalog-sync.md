@@ -8,13 +8,15 @@ docs.kie.ai の Market IMAGE / VIDEO / AUDIO OpenAPI を `src/data/catalog.json`
 |------|------|
 | `server/catalog/sync.ts` | llms.txt、page fetch、catalog write、mtime cache、desktop 再 seed 判定 |
 | `scripts/sync-models.ts` | `npm run sync:models`（`--ignore-age` / `--force`） |
+| `scripts/check-catalog.ts` | catalog integrity、dedicated merge、raw catalog SHA-256 |
 | `src/lib/models/from-openapi.ts` | OpenAPI / 説明文 → `FieldSchema` |
 | `server/catalog/dedicated.ts` | provider 専用 workflow fallback |
 | `server/routes/models.ts` | catalog と workflow を hydrate / dedupe |
 | `src/bun/index.ts` | デスクトップ userData へバンドル catalog を seed / 再 seed。起動時 ignore-age 同期 |
 | `server/catalog/runtime-sync.ts` | dev / desktop の起動同期と desktop の 6h 再確認 |
 | `.github/workflows/catalog-sync.yml` | 毎日同梱 catalog を同期して PR |
-| `.github/workflows/release.yml` | タグビルド前に catalog を1回同期して各 OS へ配る |
+| `.github/workflows/stable-release.yml` | 承認済み catalog-only PR の merge から stable tag を作成 |
+| `.github/workflows/release.yml` | committed catalog を exact tag でビルドして全 OS 検証後に公開 |
 
 ## 抽出
 
@@ -39,9 +41,11 @@ dev 起動時は古い場合だけ同期する。パッケージ済みデスク�
 
 `src/data/catalog.json` はリポジトリにコミットするデスクトップの seed である。
 
-- 毎日 00:00 JST に `catalog-sync.yml` が `--ignore-age` で同期し、差分があれば `chore/catalog-sync` ブランチへ force-push して PR を開く / 更新する。workflow_dispatch で `--force` も選べる。PR の CI を動かしたい場合は repo secret `CATALOG_SYNC_TOKEN`（workflow 起動可能な PAT）を置く
-- `v*` タグの `release.yml` は mac/win/linux の前に1ジョブで同期し、同じ `catalog.json` を artifact として各ビルドへ渡す。docs 障害時は committed snapshot のまま続行する
-- インストール済みアプリは userData の `catalog.json` を起動時に docs.kie.ai と突き合わせ、起動中は 6 時間おきに再確認する。バンドル seed より新しいネットワーク結果は残す
+- 毎日 00:00 JST に `catalog-sync.yml` が `--ignore-age` で同期し、差分があれば `chore/catalog-sync` ブランチへ force-push して PR を開く / 更新する。workflow_dispatch で `--force` も選べる
+- PR 作成と auto-merge には repo secret `CATALOG_SYNC_TOKEN` が必須。GITHUB_TOKEN へフォールバックしない。PAT により通常の PR CI が付き、merge actor も後続 workflow を発火させる
+- 必須 CI・1 承認・low-risk allowlist は維持する。catalog-only PR が merged すると `stable-release.yml` が既存 tag / release から次の patch version を採番し、exact merge SHA に stable tag を打つ
+- `release.yml` は committed catalog を再同期せず、全 OS で同じ raw SHA-256 を使う。manifest / checksum と macOS 実起動検証の後にだけ draft Release を公開する
+- インストール済みアプリは userData の `catalog.json` を起動時に docs.kie.ai と突き合わせ、起動中は 6 時間おきと再確認する。バンドル seed より新しいネットワーク結果は残す
 
 ## Desktop seed
 
@@ -58,6 +62,5 @@ userData 側がネットワーク同期などで新しい場合は上書きし�
 - [Core Concepts](wiki://core-concepts)
 - [Architecture](wiki://architecture)
 - [Frontend](wiki://frontend)
-- [Client Lib](wiki://client-lib)
 - [Server API](wiki://server-api)
 - [Agent Mode](wiki://agent-mode)

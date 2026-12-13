@@ -5,7 +5,7 @@ export default {
   app: {
     name: 'KIE STUDIO',
     identifier: 'ai.kie.studio',
-    version: '1.0.22'
+    version: '1.0.25'
   },
   build: {
     useAsar: true,
@@ -25,6 +25,7 @@ export default {
     // Code signing / notarization are out of scope (unsigned distribution).
     mac: {
       codesign: false,
+      createDmg: false,
       notarize: false,
       bundleCEF: false,
       entitlements: {},
@@ -42,8 +43,13 @@ export default {
       icon: 'assets/icon.ico',
     },
   },
+  scripts: {
+    // The stock self-extracting DMG fails before replacing its own bundle.
+    postPackage: './scripts/package-macos-dmg.ts',
+  },
   release: {
     // Static host for differential auto-updates; empty disables updates.
     baseUrl: process.env.RELEASE_BASE_URL ?? '',
+    generatePatch: false,
   },
 } satisfies ElectrobunConfig

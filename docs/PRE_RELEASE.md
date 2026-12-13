@@ -6,9 +6,10 @@
 
 ```bash
 npm run lint && npm test && npx tsc -b
+npm run check:catalog
 ```
 
-フロント／デスクトップを触った場合は必要に応じて:
+フロント／デスクトップを触った場合は必須:
 
 ```bash
 npm run build
@@ -42,6 +43,22 @@ npm run desktop:dev
 
 Settings まで到達し、今回の UI が webview でも問題ないことを確認する。
 
+macOS DMG を変更した場合は、ビルド後に実起動検証まで通す（`zstd` と macOS が必要）:
+
+```bash
+npm run desktop:build:stable
+npm run smoke:macos -- \
+  --dmg artifacts/stable-macos-arm64-KIESTUDIO.dmg \
+  --archive artifacts/stable-macos-arm64-KIESTUDIO.app.tar.zst \
+  --update-json artifacts/stable-macos-arm64-update.json \
+  --version "$(node -p "require('./package.json').version")" \
+  --channel stable \
+  --arch arm64 \
+  --catalog src/data/catalog.json
+```
+
+Intel Mac では `stable-macos-x64-*` と `--arch x64` を使う。CI は macOS 26 の ARM64 / x64 で同じ検証を実行する。
+
 ## 5. 知識同期
 
 関係する indexion wiki を更新する（`.md` 直編集禁止 — `pages update` 経由）:
@@ -65,7 +82,9 @@ indexion wiki lint --wiki-dir=.indexion/wiki
 - コミットメッセージは日本語 conventional commits（[AGENTS.md](../AGENTS.md) 参照）
 - push / tag はユーザーが明示したときのみ
 - `v*-canary` 等は既存 `.github/workflows/release.yml` に従う
-- 同梱 catalog はタグ CI が docs.kie.ai から再同期する。手元で古い snapshot のまま bump してもよい
+- catalog-only PR は承認後の PAT merge から stable tag / build / publish が自動実行される
+- release は committed catalog をそのままビルドし、tag の numeric version を正として workspace の version を同期する
+- 公開済み tag は `-f` / force push しない。失敗時は同じ tag の workflow_dispatch、修正版は新しい patch version で公開する
 
 ## 8. 禁止
 

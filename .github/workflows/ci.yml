@@ -41,6 +41,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Catalog integrity
+        run: npm run check:catalog
+
       - name: Type check
         run: npx tsc -b
 

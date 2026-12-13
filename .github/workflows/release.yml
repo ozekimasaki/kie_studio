@@ -4,18 +4,32 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
-# Needed for softprops/action-gh-release to create/update the GitHub Release.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  catalog:
-    name: refresh bundled catalog
+  prepare:
+    name: verify release
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      channel: ${{ steps.release.outputs.channel }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+      catalog-sha: ${{ steps.catalog.outputs.catalog-sha }}
+      commit: ${{ steps.release.outputs.commit }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -23,86 +37,125 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install
+        run: npm ci
 
-      # Bake a current docs.kie.ai snapshot into the desktop bundle. Fail-open
-      # so a docs outage still ships the committed catalog.json.
-      - name: Sync catalog from docs.kie.ai
-        continue-on-error: true
-        run: bun run sync:models -- --ignore-age
+      - name: Parse tag and synchronize version
+        id: release
+        run: |
+          set -euo pipefail
+          npx tsx scripts/release-version.ts parse --tag "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release.json"
+          version=$(jq -r '.version' "$RUNNER_TEMP/release.json")
+          channel=$(jq -r '.channel' "$RUNNER_TEMP/release.json")
+          prerelease=$(jq -r '.prerelease' "$RUNNER_TEMP/release.json")
+          npx tsx scripts/release-version.ts sync --version "$version"
+          {
+            echo "version=$version"
+            echo "channel=$channel"
+            echo "prerelease=$prerelease"
+            echo "commit=$GITHUB_SHA"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Upload bundled catalog
-        uses: actions/upload-artifact@v4
-        with:
-          name: bundled-catalog
-          path: src/data/catalog.json
-          if-no-files-found: error
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Type check
+        run: npx tsc -b
+
+      - name: Build
+        run: npm run build
+
+      - name: Validate catalog
+        id: catalog
+        run: |
+          set -euo pipefail
+          npm run check:catalog > "$RUNNER_TEMP/catalog.json"
+          jq -e '.ok == true and .modelCount > 0' "$RUNNER_TEMP/catalog.json" >/dev/null
+          echo "catalog-sha=$(jq -r '.catalogSha256' "$RUNNER_TEMP/catalog.json")" >> "$GITHUB_OUTPUT"
 
   build:
-    name: build (${{ matrix.os }})
-    needs: catalog
+    name: build (${{ matrix.platform }}-${{ matrix.arch }})
+    needs: prepare
+    permissions:
+      contents: read
     strategy:
-      # Each OS builds independently; one failing platform must not cancel the
-      # others (Electrobun cannot cross-compile).
       fail-fast: false
       matrix:
-        os: [macos-14, windows-latest, ubuntu-22.04]
+        include:
+          - os: macos-26
+            platform: macos
+            arch: arm64
+          - os: macos-26-intel
+            platform: macos
+            arch: x64
+          - os: windows-latest
+            platform: win
+            arch: x64
+          - os: ubuntu-22.04
+            platform: linux
+            arch: x64
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Restore bundled catalog
-        uses: actions/download-artifact@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          name: bundled-catalog
-          path: src/data
+          node-version: 22
+          cache: npm
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      - name: Determine channel
-        id: channel
-        shell: bash
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Synchronize release version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: npx tsx scripts/release-version.ts sync --version "$VERSION"
+
+      - name: Verify catalog hash
+        env:
+          EXPECTED: ${{ needs.prepare.outputs.catalog-sha }}
         run: |
-          # Prerelease-style tags (v1.2.3-canary / -beta / -rc) publish to the
-          # canary channel as a GitHub prerelease; everything else is stable.
-          if [[ "${GITHUB_REF_NAME}" == *canary* || "${GITHUB_REF_NAME}" == *beta* || "${GITHUB_REF_NAME}" == *rc* ]]; then
-            echo "channel=canary" >> "$GITHUB_OUTPUT"
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "channel=stable" >> "$GITHUB_OUTPUT"
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          actual=$(node -e "const fs=require('node:fs');const c=require('node:crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync('src/data/catalog.json')).digest('hex'))")
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "::error::Catalog hash does not match the verified release input."
+            exit 1
           fi
 
-      - name: Install dependencies
-        run: bun install
+      - name: Install zstd
+        if: runner.os == 'macOS'
+        run: |
+          if ! command -v zstd >/dev/null 2>&1; then
+            brew install zstd
+          fi
 
       - name: Build desktop app
         env:
-          # Static host for differential auto-updates. Empty disables updates.
-          RELEASE_BASE_URL: ${{ secrets.RELEASE_BASE_URL }}
-        run: bun run desktop:build:${{ steps.channel.outputs.channel }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          RELEASE_BASE_URL: ''
+        run: bun run "desktop:build:$CHANNEL"
 
       - name: Build Linux .deb
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
         run: |
-          # Electrobun only emits tar.gz/tar.zst for Linux; wrap the executable
-          # tree from build/<channel>-linux-x64 into a .deb (dpkg-deb ships with
-          # the Ubuntu runner) and drop it next to the other artifacts so the
-          # publish step uploads it too.
-          bun scripts/build-linux-deb.mjs ${{ steps.channel.outputs.channel }}
+          bun scripts/build-linux-deb.mjs "$CHANNEL"
           cp release/*.deb artifacts/
 
       - name: Install Inno Setup
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          # Inno Setup 6 is pre-installed on GitHub-hosted Windows runners.
-          # Verify ISCC.exe is reachable; install via winget as a fallback.
           $iscc = Get-ChildItem 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' -ErrorAction SilentlyContinue
           if ($null -eq $iscc) {
             winget install --id JRSoftware.InnoSetup --accept-package-agreements --accept-source-agreements --silent
@@ -111,56 +164,161 @@ jobs:
       - name: Build Windows installer (Inno Setup)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
         run: |
-          # Build the proper Inno Setup installer (ARP-registered, full uninstaller)
-          # instead of shipping Electrobun's bare Setup.exe.
-          bun scripts/build-win-installer.mjs ${{ steps.channel.outputs.channel }}
+          bun scripts/build-win-installer.mjs "$CHANNEL"
           Copy-Item -Path "release\*-Setup.exe" -Destination artifacts\ -Force
 
-      # softprops/action-gh-release races on matrix create/update and can fail
-      # with tag_name already_exists even after the Release exists (Windows
-      # then never uploads). Create-if-missing + upload --clobber is stable.
-      - name: Publish to GitHub Releases
+      - name: Smoke test macOS DMG
+        if: runner.os == 'macOS'
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          IS_PRERELEASE: ${{ steps.channel.outputs.prerelease }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          SMOKE_LOG_DIR: ${{ runner.temp }}/kie-macos-smoke
         run: |
           set -euo pipefail
-          shopt -s nullglob
+          base="${CHANNEL}-macos-${ARCH}-KIESTUDIO"
+          if [[ "$CHANNEL" == "canary" ]]; then
+            base="${base}-canary"
+          fi
+          npm run smoke:macos -- \
+            --dmg "artifacts/${base}.dmg" \
+            --archive "artifacts/${base}.app.tar.zst" \
+            --update-json "artifacts/${CHANNEL}-macos-${ARCH}-update.json" \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --arch "$ARCH" \
+            --catalog src/data/catalog.json
 
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            create_args=(--title "$TAG" --generate-notes)
-            if [[ "$IS_PRERELEASE" == "true" ]]; then
+      - name: Upload macOS smoke logs
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-smoke-${{ matrix.arch }}
+          path: ${{ runner.temp }}/kie-macos-smoke
+          if-no-files-found: ignore
+
+      - name: Create platform manifest
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          CATALOG_SHA: ${{ needs.prepare.outputs.catalog-sha }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          smoke=not-applicable
+          if [[ "$PLATFORM" == "macos" ]]; then
+            smoke=passed
+          fi
+          node scripts/release-manifest.mjs create \
+            --tag "$TAG" \
+            --commit "$COMMIT" \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --platform "$PLATFORM" \
+            --arch "$ARCH" \
+            --catalog-sha "$CATALOG_SHA" \
+            --smoke "$smoke" \
+            --artifacts artifacts
+
+      - name: Upload platform artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}-${{ matrix.arch }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  publish:
+    name: publish release
+    needs: [prepare, build]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Collect artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Verify all platforms
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          CATALOG_SHA: ${{ needs.prepare.outputs.catalog-sha }}
+        run: |
+          node scripts/release-manifest.mjs verify \
+            --tag "$TAG" \
+            --commit "$COMMIT" \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --catalog-sha "$CATALOG_SHA" \
+            --artifacts release-artifacts
+
+      - name: Create draft and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            is_draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
+            if [[ "$is_draft" != "true" ]]; then
+              remote_dir="$RUNNER_TEMP/published-manifests"
+              mkdir -p "$remote_dir"
+              gh release download "$TAG" --pattern '*-manifest.json' --dir "$remote_dir"
+              for manifest in release-artifacts/*-manifest.json; do
+                cmp "$manifest" "$remote_dir/$(basename "$manifest")"
+              done
+              gh release view "$TAG" --json assets \
+                --jq 'any(.assets[]; .name == "SHA256SUMS")' | grep -qx true
+              echo "Release $TAG is already published and matches the verified manifests."
+              exit 0
+            fi
+          else
+            create_args=(--verify-tag --target "$COMMIT" --title "$TAG" --generate-notes --draft)
+            if [[ "$CHANNEL" == "canary" ]]; then
               create_args+=(--prerelease)
             fi
-            # Another matrix job may create first; ignore that race.
-            gh release create "$TAG" "${create_args[@]}" || true
+            gh release create "$TAG" "${create_args[@]}"
           fi
 
-          for _ in $(seq 1 30); do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              break
+          gh release upload "$TAG" release-artifacts/* --clobber
+
+          assets=$(gh release view "$TAG" --json assets)
+          for file in release-artifacts/*; do
+            name=$(basename "$file")
+            size=$(stat -c%s "$file")
+            remote_size=$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .size' <<<"$assets")
+            if [[ "$remote_size" != "$size" ]]; then
+              echo "::error::Uploaded asset size mismatch: $name"
+              exit 1
             fi
-            sleep 2
           done
-          gh release view "$TAG" >/dev/null
 
-          # Installers plus auto-update payload (.tar.zst / .patch / update.json).
-          # The Windows .zip stays as a static-host fallback.
-          files=(
-            artifacts/*.dmg
-            artifacts/*.exe
-            artifacts/*.deb
-            artifacts/*.zip
-            artifacts/*.tar.gz
-            artifacts/*.tar.zst
-            artifacts/*.patch
-            artifacts/*.json
-          )
-          if ((${#files[@]} == 0)); then
-            echo "No release artifacts matched; skipping upload."
-            exit 0
+          notes=$(mktemp)
+          gh release view "$TAG" --json body --jq '.body // ""' > "$notes"
+          cat >> "$notes" <<'EOF'
+
+          macOS: choose the `macos-arm64` or `macos-x64` DMG for your Mac. This build is ad-hoc signed but not notarized. After the first launch is blocked, open System Settings > Privacy & Security > Open Anyway.
+          EOF
+          gh release edit "$TAG" --notes-file "$notes"
+          if [[ "$CHANNEL" == "stable" ]]; then
+            gh release edit "$TAG" --draft=false --latest
+          else
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
           fi
-          gh release upload "$TAG" "${files[@]}" --clobber

@@ -19,7 +19,7 @@ ensureInstallWorkingDirectory()
 // Persist the SQLite DB in the writable userData directory. This MUST be set
 // before the server modules load, because server/db/open.ts reads
 // STUDIO_DB_PATH at module-evaluation time.
-const userData = Utils.paths.userData
+const userData = process.env.STUDIO_USER_DATA_PATH ?? Utils.paths.userData
 mkdirSync(userData, { recursive: true })
 process.env.STUDIO_DB_PATH = join(userData, 'studio.db')
 

@@ -70,6 +70,12 @@ export interface ElectrobunConfig {
     version: string
     [key: string]: unknown
   }
+  scripts?: {
+    preBuild?: string
+    postBuild?: string
+    postWrap?: string
+    postPackage?: string
+  }
   build?: {
     useAsar?: boolean
     bun?: { entrypoint: string; external?: string[]; [key: string]: unknown }
