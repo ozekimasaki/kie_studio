@@ -352,26 +352,44 @@ open -n -g -a "$copied_app" \
 # expected executable path the same way before matching.
 exe_dir="$(cd "$(dirname "$copied_app")" && pwd -P)"
 exe_path="$exe_dir/$(basename "$copied_app")/Contents/MacOS/$executable"
-for _ in {1..150}; do
-  # The awk `exit` can SIGPIPE ps; with pipefail that would abort the script.
-  # Some macOS versions show the launcher's re-exec with trailing arguments,
-  # so accept an exact match or the executable path as a prefix. -ww disables
-  # ps column truncation (the runner default cut long app paths at ~80 chars
-  # on macos-26-intel, so the command line never matched).
-  app_pid="$(ps -axww -o pid=,command= | awk -v path="$exe_path" '{candidate=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", candidate); if (candidate == path || substr(candidate, 1, length(path) + 1) == path " ") {print $1; exit}}')" || true
-  [[ -n "$app_pid" ]] && break
-  sleep 0.2
-done
-if [[ -z "$app_pid" ]]; then
-  pgrep -fl 'KIE STUDIO.app/Contents/MacOS' >>"$app_log" 2>/dev/null || true
-  ps -axww -o pid=,command= | grep -F 'KIE STUDIO.app/Contents/MacOS/' >>"$app_log" 2>/dev/null || true
-  for rep in $(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -mmin -5 2>/dev/null | head -n 3); do
-    printf '\n--- crash report %s ---\n' "$rep" >>"$app_log"
-    sed -n '1,120p' "$rep" >>"$app_log" 2>/dev/null || true
+
+wait_for_launcher_pid() {
+  local attempts="$1" attempt=0
+  for ((attempt = 0; attempt < attempts; attempt++)); do
+    # The awk `exit` can SIGPIPE ps; with pipefail that would abort the script.
+    # Some macOS versions show the launcher's re-exec with trailing arguments,
+    # so accept an exact match or the executable path as a prefix. -ww disables
+    # ps column truncation (the runner default cut long app paths at ~80 chars
+    # on macos-26-intel, so the command line never matched).
+    app_pid="$(ps -axww -o pid=,command= | awk -v path="$exe_path" '{candidate=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", candidate); if (candidate == path || substr(candidate, 1, length(path) + 1) == path " ") {print $1; exit}}')" || true
+    [[ -n "$app_pid" ]] && return 0
+    sleep 0.2
   done
-  log show --style compact --last 3m --predicate 'processImagePath CONTAINS "KIE STUDIO"' 2>/dev/null |
-    tail -n 60 >>"$app_log" || true
-  fail "The copied app did not launch under the expected executable path"
+  return 1
+}
+
+if ! wait_for_launcher_pid 100; then
+  # Fallback: the Electrobun x64 launcher (Zig) has crashed in
+  # process.EnvMap.copy on macos-26-intel while copying the large inherited
+  # CI environment. Relaunch the executable directly with a minimal env to
+  # both side-step that bug and still verify bundle contents end to end.
+  printf 'NOTE: open launch not visible; retrying direct exec with minimal env\n'
+  env -i \
+    HOME="$home" CFFIXED_USER_HOME="$home" TMPDIR="$apptmp" \
+    STUDIO_USER_DATA_PATH="$userdata" SYNC_MODELS_ON_START=0 \
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+    "$exe_path" >>"$app_log" 2>&1 &
+  if ! wait_for_launcher_pid 150; then
+    pgrep -fl 'KIE STUDIO.app/Contents/MacOS' >>"$app_log" 2>/dev/null || true
+    ps -axww -o pid=,command= | grep -F 'KIE STUDIO.app/Contents/MacOS/' >>"$app_log" 2>/dev/null || true
+    for rep in $(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -mmin -5 2>/dev/null | head -n 3); do
+      printf '\n--- crash report %s ---\n' "$rep" >>"$app_log"
+      sed -n '1,120p' "$rep" >>"$app_log" 2>/dev/null || true
+    done
+    log show --style compact --last 3m --predicate 'processImagePath CONTAINS "KIE STUDIO"' 2>/dev/null |
+      tail -n 60 >>"$app_log" || true
+    fail "The copied app did not launch under the expected executable path"
+  fi
 fi
 
 # The API server runs in a child process (bun) of the launcher, so a port is
