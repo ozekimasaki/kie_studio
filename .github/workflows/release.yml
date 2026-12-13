@@ -126,6 +126,7 @@ jobs:
         run: npx tsx scripts/release-version.ts sync --version "$VERSION"
 
       - name: Verify catalog hash
+        shell: bash
         env:
           EXPECTED: ${{ needs.prepare.outputs.catalog-sha }}
         run: |
@@ -143,6 +144,7 @@ jobs:
           fi
 
       - name: Build desktop app
+        shell: bash
         env:
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           RELEASE_BASE_URL: ''

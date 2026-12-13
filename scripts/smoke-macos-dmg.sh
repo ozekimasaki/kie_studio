@@ -350,13 +350,18 @@ open -n -g -a "$copied_app" \
 # expected executable path the same way before matching.
 exe_dir="$(cd "$(dirname "$copied_app")" && pwd -P)"
 exe_path="$exe_dir/$(basename "$copied_app")/Contents/MacOS/$executable"
-for _ in {1..50}; do
+for _ in {1..150}; do
   # The awk `exit` can SIGPIPE ps; with pipefail that would abort the script.
-  app_pid="$(ps -axo pid=,command= | awk -v path="$exe_path" '{candidate=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", candidate); if (candidate == path) {print $1; exit}}')" || true
+  # Some macOS versions show the launcher's re-exec with trailing arguments,
+  # so accept an exact match or the executable path as a prefix.
+  app_pid="$(ps -axo pid=,command= | awk -v path="$exe_path" '{candidate=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", candidate); if (candidate == path || substr(candidate, 1, length(path) + 1) == path " ") {print $1; exit}}')" || true
   [[ -n "$app_pid" ]] && break
-  sleep 0.1
+  sleep 0.2
 done
-[[ -n "$app_pid" ]] || fail "The copied app did not launch under the expected executable path"
+if [[ -z "$app_pid" ]]; then
+  ps -axo pid=,command= | grep -F 'KIE STUDIO.app/Contents/MacOS/' >>"$app_log" 2>/dev/null || true
+  fail "The copied app did not launch under the expected executable path"
+fi
 
 # The API server runs in a child process (bun) of the launcher, so a port is
 # bound by a descendant PID, not $app_pid itself.
