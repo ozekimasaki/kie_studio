@@ -53,7 +53,9 @@ function run(command: string, args: string[], cwd?: string): void {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: process.env })
   if (result.error) throw result.error
   if (result.signal) throw new Error(`${command} terminated by ${result.signal}`)
-  if (result.status !== 0) throw new Error(`${command} failed with exit code ${result.status}`)
+  if (result.status !== 0) {
+    throw new Error(`${command} ${args.join(' ')} failed with exit code ${result.status}`)
+  }
 }
 
 function capture(command: string, args: string[]): string {
@@ -167,13 +169,27 @@ function entitlementsPath(ctx: DmgContext): string | null {
   return existsSync(adjacent) ? adjacent : null
 }
 
+function isAlreadySigned(path: string): boolean {
+  const result = spawnSync('codesign', ['-d', path], {
+    stdio: 'ignore',
+    env: process.env,
+  })
+  return result.status === 0
+}
+
 function signTarget(target: SigningTarget, identity: string, entitlements: string | null): void {
   // Nested Mach-O files (e.g. Electrobun's pre-signed bun) carry a cdhash-anchored
   // designated requirement; preserving it across an ad-hoc re-sign invalidates the
   // bundle seal. Binaries keep entitlements only; bundle roots keep full metadata.
-  const preserved =
-    target.kind === 'binary' ? 'entitlements' : 'entitlements,requirements,flags,runtime'
-  const args = ['--force', '--sign', identity, `--preserve-metadata=${preserved}`]
+  const args = ['--force', '--sign', identity]
+  // macOS 26's codesign rejects --preserve-metadata outright when the input has
+  // no existing signature; unsigned targets (Electrobun skips its own signing)
+  // must be signed fresh.
+  if (isAlreadySigned(target.path)) {
+    const preserved =
+      target.kind === 'binary' ? 'entitlements' : 'entitlements,requirements,flags,runtime'
+    args.push(`--preserve-metadata=${preserved}`)
+  }
   if (entitlements && target.kind === 'bundle') args.push('--entitlements', entitlements)
   if (process.env.ELECTROBUN_HARDENED_RUNTIME === '1' && target.kind === 'bundle') args.push('--options', 'runtime')
   args.push(target.path)
