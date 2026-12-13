@@ -360,6 +360,12 @@ for _ in {1..150}; do
 done
 if [[ -z "$app_pid" ]]; then
   ps -axo pid=,command= | grep -F 'KIE STUDIO.app/Contents/MacOS/' >>"$app_log" 2>/dev/null || true
+  for rep in $(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -mmin -5 2>/dev/null | head -n 3); do
+    printf '\n--- crash report %s ---\n' "$rep" >>"$app_log"
+    sed -n '1,120p' "$rep" >>"$app_log" 2>/dev/null || true
+  done
+  log show --style compact --last 3m --predicate 'processImagePath CONTAINS "KIE STUDIO"' 2>/dev/null |
+    tail -n 60 >>"$app_log" || true
   fail "The copied app did not launch under the expected executable path"
 fi
 

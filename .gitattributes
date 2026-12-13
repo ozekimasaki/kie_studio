@@ -1,0 +1,3 @@
+# Byte-exact checkout is required for hash-verified release inputs
+# (src/data/catalog.json SHA-256 is compared across OS runners in CI).
+src/data/catalog.json -text
