@@ -71,7 +71,7 @@ jobs:
         id: catalog
         run: |
           set -euo pipefail
-          npm run check:catalog > "$RUNNER_TEMP/catalog.json"
+          npm run --silent check:catalog > "$RUNNER_TEMP/catalog.json"
           jq -e '.ok == true and .modelCount > 0' "$RUNNER_TEMP/catalog.json" >/dev/null
           echo "catalog-sha=$(jq -r '.catalogSha256' "$RUNNER_TEMP/catalog.json")" >> "$GITHUB_OUTPUT"
 
