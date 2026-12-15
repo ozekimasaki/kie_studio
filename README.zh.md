@@ -56,13 +56,13 @@ npm run desktop:build:stable   # Stable 构建
 - **分发形式**：
   - **Windows**：Inno Setup 安装包 `canary-win-x64-KIESTUDIO-Setup.exe`（首选渠道）。通过 `npm run desktop:installer:win` 生成。在"添加或删除程序"中注册图标、版本和发布者信息；附带卸载程序及开始菜单/桌面快捷方式。Per-user 安装（`%LocalAppData%\ai.kie.studio\<channel>\app`），无需管理员权限。卸载时不会删除用户 DB（`studio.db`）。
   - **Linux**：`.deb`（`canary-linux-x64-KIESTUDIO-<version>.deb`）为第一安装包。Electrobun 本身只输出 tar.gz，因此由 `scripts/build-linux-deb.mjs`（`npm run desktop:installer:deb`）从运行树后段生成 `.deb`。tar.gz（`canary-linux-x64-KIESTUDIO-canary-Setup.tar.gz`）仍一并发布。安装路径为 `/opt/kie-studio/<channel>/`。
-  - **macOS**：按架构提供 DMG（`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`）。内含普通 App bundle，已 ad-hoc 签名但未公证。启动前请复制到 Applications。
+  - **macOS**：按架构提供 DMG（`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`）。内含普通 App bundle；arm64 已 ad-hoc 签名，x64 因上游缺陷（electrobun#485：签名会破坏 Zig 二进制）保持未签名，Intel Mac 可直接运行。两者均未公证。启动前请复制到 Applications。
 - **应用图标**：`assets/icon-master.svg`（K 字母组合图案）通过 `npm run icons` 转换为 `icon.ico`（Windows，多尺寸）/ `icon.png`（Linux，512px）/ `icon.iconset`（macOS，用 iconutil 转 .icns），并在 `electrobun.config.ts` 中引用。Windows 上由 `scripts/embed-win-icon.mjs` 在构建后将图标嵌入 launcher.exe，以规避 Electrobun 的 rcedit 路径解析 bug（安装包构建时同样重新嵌入）。
 - **支持架构**：
   - macOS：arm64 和 x64，分别在不同原生 runner 上构建并做启动验证。
   - Windows：仅 x64。ARM Windows 通过 OS 级模拟运行 x64 版本，无需单独构建。
   - Linux：仅分发 x64。arm64 受 Electrobun 支持但无法交叉构建；待 arm64 构建环境/CI 就绪后另行处理。
-- **未签名分发的系统警告**：macOS App 已 ad-hoc 签名，但未使用 Developer ID 签名或公证。
+- **未签名分发的系统警告**：macOS App 仅 arm64 做了 ad-hoc 签名（x64 因 electrobun#485 保持未签名），均未使用 Developer ID 签名或公证。
   - macOS：首次启动被阻止后，请在"系统设置 > 隐私与安全性 > 仍要打开"中允许。
   - Windows：SmartScreen → "更多信息" → "仍要运行"。
   - Linux：授予执行权限。

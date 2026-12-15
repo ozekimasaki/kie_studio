@@ -56,13 +56,13 @@ npm run desktop:build:stable   # stable ビルド
 - **配布形態**:
   - **Windows**: Inno Setup 製の `canary-win-x64-KIESTUDIO-Setup.exe`（第一導線）。`npm run desktop:installer:win` で生成します。プログラム追加/削除（ARP）にアイコン・バージョン・発行者付きで登録され、アンインストーラーとスタートメニュー/デスクトップショートカットが付きます。per-user インストール（`%LocalAppData%\ai.kie.studio\<channel>\app`）で管理者権限不要。アンインストールでもユーザー DB（`studio.db`）は削除されません。
   - **Linux**: `.deb`（`canary-linux-x64-KIESTUDIO-<version>.deb`）が第一導線。Electrobun 純正は tar.gz のみのため、`scripts/build-linux-deb.mjs`（`npm run desktop:installer:deb`）で実行ツリーから後段生成する。tar.gz（`canary-linux-x64-KIESTUDIO-canary-Setup.tar.gz`）も配布。インストール先は `/opt/kie-studio/<channel>/`。
-  - **macOS**: architecture 別 DMG（`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`）。通常の App bundle を収め、ad-hoc 署名済みですが公証はしていません。起動前に Applications へコピーしてください。
+  - **macOS**: architecture 別 DMG（`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`）。通常の App bundle を収めます。arm64 は ad-hoc 署名済み。x64 は上流の欠陥（electrobun#485: 署名すると Zig バイナリが破壊される）のため無署名配布で、Intel Mac ではそのまま実行できます。どちらも公証はしていません。起動前に Applications へコピーしてください。
 - **アプリアイコン**: `assets/icon-master.svg`（K モノグラムモチーフ）を `npm run icons` で `icon.ico`（Windows・マルチサイズ）/ `icon.png`（Linux・512px）/ `icon.iconset`（macOS・iconutil で .icns に変換）へ変換し `electrobun.config.ts` で指定します。Windows は Electrobun 本体の rcedit パス解決バグを避け、ビルド直後に `scripts/embed-win-icon.mjs` が launcher.exe へ自前でアイコンを埋め込みます（インストーラービルド時にも再埋め込み）。
 - **サポートアーキテクチャ**:
   - macOS: arm64 と x64。別々のネイティブランナーでビルド・起動検証します。
   - Windows: x64 のみ。ARM Windows は x64 版が OS の自動エミュレーションで動作するため個別ビルドは不要です。
   - Linux: x64 のみ配布。arm64 は Electrobun 対応ですがクロスビルド不可のため一旦見送り（arm64 ビルド環境/CI 確保後に別対応）。
-- **未署名配布の OS 警告**: macOS App は ad-hoc 署名済みですが、Developer ID 署名・公証は行っていません。
+- **未署名配布の OS 警告**: macOS App は arm64 のみ ad-hoc 署名済み（x64 は electrobun#485 により無署名）。Developer ID 署名・公証は行っていません。
   - macOS: 初回起動がブロックされたら「システム設定 > プライバシーとセキュリティ > このまま開く」を選択してください。
   - Windows: SmartScreen で「詳細情報」→「実行」。
   - Linux: 実行権限を付与。

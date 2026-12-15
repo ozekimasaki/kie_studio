@@ -321,7 +321,7 @@ jobs:
           gh release view "$TAG" --json body --jq '.body // ""' > "$notes"
           cat >> "$notes" <<'EOF'
 
-          macOS: choose the `macos-arm64` or `macos-x64` DMG for your Mac. This build is ad-hoc signed but not notarized. After the first launch is blocked, open System Settings > Privacy & Security > Open Anyway.
+          macOS: choose the `macos-arm64` or `macos-x64` DMG for your Mac. The arm64 build is ad-hoc signed; the Intel x64 build ships unsigned (codesigning corrupts Electrobun x64 binaries — electrobun#485). Neither is notarized. After the first launch is blocked, open System Settings > Privacy & Security > Open Anyway.
           EOF
           gh release edit "$TAG" --notes-file "$notes"
           if [[ "$CHANNEL" == "stable" ]]; then

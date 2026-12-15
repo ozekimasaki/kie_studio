@@ -263,7 +263,16 @@ export function packageMacOsDmg(env: NodeJS.ProcessEnv = process.env): void {
     run('tar', ['-xp', '-f', tarPath, '-C', extractDir])
 
     const appPath = findExtractedApp(extractDir)
-    signApp(appPath, ctx)
+    if (ctx.arch === 'arm64') {
+      signApp(appPath, ctx)
+    } else {
+      // blackboardsh/electrobun#485: the darwin-x64 core tarball ships Zig
+      // binaries with zero headerpad, so codesign silently overwrites __text
+      // and every *signed* x86_64 app SIGSEGVs at launch. Intel macOS still
+      // executes unsigned code, so x64 builds ship unsigned (the same
+      // Gatekeeper opt-in flow the project already documents).
+      console.log('Skipping ad-hoc signing for x64 (upstream electrobun#485 binary corruption)')
+    }
 
     const signedTarPath = join(workDir, 'signed-app.tar')
     run('tar', ['-cf', signedTarPath, '-C', extractDir, basename(appPath)])
@@ -297,10 +306,12 @@ export function packageMacOsDmg(env: NodeJS.ProcessEnv = process.env): void {
       dmgTempPath,
     ])
     run('hdiutil', ['verify', dmgTempPath])
-    run('codesign', ['--verify', '--strict', '--verbose=2', stagedApp])
+    if (ctx.arch === 'arm64') {
+      run('codesign', ['--verify', '--strict', '--verbose=2', stagedApp])
+    }
     renameSync(dmgTempPath, paths.dmg)
 
-    console.log(`Created standard signed macOS DMG: ${paths.dmg}`)
+    console.log(`Created standard macOS DMG: ${paths.dmg}`)
   } finally {
     rmSync(workDir, { recursive: true, force: true })
     rmSync(packageTempDir, { recursive: true, force: true })

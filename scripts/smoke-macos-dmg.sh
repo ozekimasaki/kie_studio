@@ -284,12 +284,18 @@ while IFS= read -r binary; do
 done < <(find "$copied_app/Contents" -type f \( -path '*/Contents/MacOS/*' -o -name '*.node' -o -name '*.dylib' \) -print)
 ((${#macho_files[@]} > 0)) || fail "No native Mach-O files were found"
 
-codesign --verify --strict --verbose=2 "$copied_app" || fail "App bundle signature is invalid"
+# x64 ships unsigned: electrobun#485 makes codesign corrupt the zero-headerpad
+# Zig binaries, so signature checks are arm64-only.
+if [[ "$arch" == "arm64" ]]; then
+  codesign --verify --strict --verbose=2 "$copied_app" || fail "App bundle signature is invalid"
+fi
 for binary in "${macho_files[@]}"; do
   arch_output="$(lipo -archs "$binary" 2>/dev/null || true)"
   [[ "$arch_output" == "$expected_app_arch" ]] ||
     fail "Unexpected Mach-O architecture for $binary: $arch_output"
-  codesign --verify --strict "$binary" || fail "Invalid signature: $binary"
+  if [[ "$arch" == "arm64" ]]; then
+    codesign --verify --strict "$binary" || fail "Invalid signature: $binary"
+  fi
 
   otool -L "$binary" >"$tmp_root/otool.log" 2>&1 || fail "Could not inspect $binary"
   # Skip otool's header line (the inspected file's own path, which lives under
@@ -336,10 +342,6 @@ apptmp="$tmp_root/apptmp"
 mkdir -p "$home/Library/Application Support" "$userdata" "$apptmp"
 touch "$app_log"
 
-# The Electrobun x64 launcher (Zig) crashes in process.EnvMap.copy when
-# launched with empty-value environment variables, so do not pass
-# --env "KEY=" here. The clean runner/home environment leaves both
-# KIE_API_KEY and RELEASE_BASE_URL unset (health asserts hasKey == false).
 open -n -g -a "$copied_app" \
   --stdout "$app_log" --stderr "$app_log" \
   --env "HOME=$home" \
@@ -369,10 +371,8 @@ wait_for_launcher_pid() {
 }
 
 if ! wait_for_launcher_pid 100; then
-  # Fallback: the Electrobun x64 launcher (Zig) has crashed in
-  # process.EnvMap.copy on macos-26-intel while copying the large inherited
-  # CI environment. Relaunch the executable directly with a minimal env to
-  # both side-step that bug and still verify bundle contents end to end.
+  # Fallback for runners where LaunchServices is slow/flaky: exec the bundle
+  # binary directly with a minimal environment.
   printf 'NOTE: open launch not visible; retrying direct exec with minimal env\n'
   env -i \
     HOME="$home" CFFIXED_USER_HOME="$home" TMPDIR="$apptmp" \

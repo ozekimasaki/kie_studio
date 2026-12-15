@@ -56,13 +56,13 @@ npm run desktop:build:stable   # Stable build
 - **Distribution**:
   - **Windows**: Inno Setup installer `canary-win-x64-KIESTUDIO-Setup.exe` (primary channel). Generated via `npm run desktop:installer:win`. Registered in Add/Remove Programs with icon, version, and publisher; includes uninstaller and Start Menu/Desktop shortcuts. Per-user install (`%LocalAppData%\ai.kie.studio\<channel>\app`), no admin required. User DB (`studio.db`) is never removed on uninstall.
   - **Linux**: `.deb` (`canary-linux-x64-KIESTUDIO-<version>.deb`) is the primary installer. Electrobun itself only emits tar.gz, so `scripts/build-linux-deb.mjs` (`npm run desktop:installer:deb`) wraps the run tree into a `.deb`. The tar.gz (`canary-linux-x64-KIESTUDIO-canary-Setup.tar.gz`) is still published. Installs to `/opt/kie-studio/<channel>/`.
-  - **macOS**: architecture-specific DMGs (`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`). They contain a normal app bundle, are ad-hoc signed, and are not notarized. Copy the app to Applications before launching.
+  - **macOS**: architecture-specific DMGs (`stable-macos-arm64-KIESTUDIO.dmg` / `stable-macos-x64-KIESTUDIO.dmg`). They contain a normal app bundle; the arm64 build is ad-hoc signed, the Intel x64 build ships unsigned because codesigning corrupts Electrobun's x64 Zig binaries (upstream electrobun#485). Neither is notarized. Copy the app to Applications before launching.
 - **App icon**: `assets/icon-master.svg` (K monogram motif) is converted via `npm run icons` to `icon.ico` (Windows, multi-size) / `icon.png` (Linux, 512px) / `icon.iconset` (macOS, convert to .icns with iconutil) and referenced in `electrobun.config.ts`. On Windows, `scripts/embed-win-icon.mjs` embeds the icon into launcher.exe post-build to avoid Electrobun's rcedit path-resolution bug (also re-embedded during installer build).
 - **Supported architectures**:
   - macOS: arm64 and x64, built and smoke-tested on separate native runners.
   - Windows: x64 only. ARM Windows runs the x64 build via OS-level emulation, so no separate build is needed.
   - Linux: x64 distribution only. arm64 is supported by Electrobun but cross-build is unavailable; deferred until an arm64 build environment/CI is secured.
-- **Unsigned distribution OS warnings**: macOS apps are ad-hoc signed but not Developer ID signed or notarized.
+- **Unsigned distribution OS warnings**: the macOS arm64 app is ad-hoc signed (x64 stays unsigned, see electrobun#485); neither build is Developer ID signed or notarized.
   - macOS: after the first launch is blocked, open System Settings > Privacy & Security > Open Anyway.
   - Windows: SmartScreen → "More info" → "Run anyway".
   - Linux: Grant execute permission.
