@@ -11,12 +11,19 @@ const pkg = JSON.parse(
   ),
 ) as { version: string }
 
+const src = fileURLToPath(new URL('./src', import.meta.url))
+
 export default defineConfig(() => ({
   // Electrobun's views:// protocol resolves root-absolute paths (/assets/...)
   // relative to the view directory (views/mainview/). Matches the official
   // electrobun-starter which uses the default base '/'.
   base: '/',
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': src,
+    },
+  },
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version),
   },

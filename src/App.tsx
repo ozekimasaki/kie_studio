@@ -25,6 +25,7 @@ import {
   type MobileStudioView,
   type StudioWorkspaceMode,
 } from './components/shell/StudioShell.tsx'
+import { ThemeToggle } from './components/shell/ThemeToggle.tsx'
 import { Pressable } from './components/motion/Pressable.tsx'
 import { AudioPlayerProvider } from './components/audio/AudioPlayer.tsx'
 import { SunoStyleAssist } from './components/SunoStyleAssist.tsx'
@@ -438,6 +439,7 @@ export default function App() {
       }
       chromeTrailing={
         <div className="flex items-stretch gap-1.5 sm:gap-2">
+          <ThemeToggle />
           <CreditBadge lastUsed={lastUsedCredits} />
           <Pressable
             onClick={() => setSettingsSheetOpen(true)}

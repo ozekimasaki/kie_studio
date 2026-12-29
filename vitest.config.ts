@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       // `bun:sqlite` is unavailable under Node; map it to a better-sqlite3
       // shim so the server DB layer can be exercised in Vitest.
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
       'bun:sqlite': fileURLToPath(
         new URL('./src/test/bun-sqlite-shim.ts', import.meta.url),
       ),
