@@ -1,0 +1,111 @@
+{
+  "generator": "scripts/install-detent.mjs",
+  "items": {
+    "theme": {
+      "tier": "unknown",
+      "title": "Detent theme",
+      "docs": "https://detentui.com/components/theme.md",
+      "npmDependencies": [],
+      "registryDependencies": [],
+      "upstreamHash": "fca121a4909d9582a2df8e5e8b06b324108d7ac3cce9fcfb54254a014b37d244",
+      "files": [
+        {
+          "path": "src/components/detent/detent.css",
+          "hash": "fca121a4909d9582a2df8e5e8b06b324108d7ac3cce9fcfb54254a014b37d244",
+          "upstreamHash": "fca121a4909d9582a2df8e5e8b06b324108d7ac3cce9fcfb54254a014b37d244"
+        }
+      ],
+      "installedAt": "2026-12-20T09:14:15.447Z"
+    },
+    "agent-status": {
+      "tier": "free",
+      "title": "Agent status",
+      "docs": "https://detentui.com/components/agent-status.md",
+      "npmDependencies": [
+        "motion"
+      ],
+      "registryDependencies": [
+        "https://detentui.com/r/theme.json"
+      ],
+      "upstreamHash": "29e5b5926116f29ce0f2b3769db73c70baf0a1c1fc89168f4bee8efcb6847a15",
+      "files": [
+        {
+          "path": "src/components/detent/components/agent-status/AgentStatus.tsx",
+          "hash": "f146d68e116b1ac4ad86a54e81652b11ed151ce451f5590c5b4e65bbc6df3dd6",
+          "upstreamHash": "29e5b5926116f29ce0f2b3769db73c70baf0a1c1fc89168f4bee8efcb6847a15"
+        }
+      ],
+      "installedAt": "2026-12-20T09:14:16.630Z"
+    },
+    "tool-call": {
+      "tier": "free",
+      "title": "Tool call",
+      "docs": "https://detentui.com/components/tool-call.md",
+      "npmDependencies": [
+        "motion"
+      ],
+      "registryDependencies": [
+        "https://detentui.com/r/theme.json"
+      ],
+      "upstreamHash": "4819d72bb3fd11c99e0bb76b10a6a137086eb10fe1613d975878c39c3a932b3f",
+      "files": [
+        {
+          "path": "src/components/detent/components/tool-call/ToolCall.tsx",
+          "hash": "92a003488d27b3fc74eac1db9a079e8d02f511d0d0827d4e0e89d1f6cdafc077",
+          "upstreamHash": "59f162fc85159f4487aa1fb370910e29d29fe2c5110dbfbb8a2903e2327d7e40"
+        },
+        {
+          "path": "src/components/detent/components/tool-call/AppMark.tsx",
+          "hash": "5e8a2316de52f2660c81bbf39505c1fda14f6aad43ced01a574f4c709b329b34",
+          "upstreamHash": "5e8a2316de52f2660c81bbf39505c1fda14f6aad43ced01a574f4c709b329b34"
+        },
+        {
+          "path": "src/components/detent/components/agent-status/AgentStatus.tsx",
+          "hash": "f146d68e116b1ac4ad86a54e81652b11ed151ce451f5590c5b4e65bbc6df3dd6",
+          "upstreamHash": "29e5b5926116f29ce0f2b3769db73c70baf0a1c1fc89168f4bee8efcb6847a15"
+        }
+      ],
+      "installedAt": "2026-12-20T09:14:16.868Z"
+    },
+    "prompt": {
+      "tier": "free",
+      "title": "Prompt box",
+      "docs": "https://detentui.com/components/prompt.md",
+      "npmDependencies": [
+        "motion"
+      ],
+      "registryDependencies": [
+        "https://detentui.com/r/theme.json"
+      ],
+      "upstreamHash": "23224236104e7d55e2e77e526c0e2dae3e72575d32aba1a56c2190cc3ed08c41",
+      "files": [
+        {
+          "path": "src/components/detent/components/prompt/PromptBox.tsx",
+          "hash": "aae2e716deb04ccdaf17449df479f924b38a7db8d7464c604763e8b98f8cb34c",
+          "upstreamHash": "263dfddad04021cf17a3ead9aac1a6ea974b1e3827f15745fdff0677e5328021"
+        },
+        {
+          "path": "src/components/detent/lib/detent.ts",
+          "hash": "0bd7010df94f8ff7b1e74daea99b89dae51003ba0a753ff47ca901bce50f65cb",
+          "upstreamHash": "0bd7010df94f8ff7b1e74daea99b89dae51003ba0a753ff47ca901bce50f65cb"
+        },
+        {
+          "path": "src/components/detent/lib/feel.ts",
+          "hash": "039f5a8e0fed6627afa87f15501b2f3b2adb8f7c84954c6e5a87f6d6efac7d21",
+          "upstreamHash": "039f5a8e0fed6627afa87f15501b2f3b2adb8f7c84954c6e5a87f6d6efac7d21"
+        },
+        {
+          "path": "src/components/detent/icons/index.tsx",
+          "hash": "4c8f486241ae3e37617cf8546f4ea81cb424309624e0a1fc2fd8da2916356d8d",
+          "upstreamHash": "4c8f486241ae3e37617cf8546f4ea81cb424309624e0a1fc2fd8da2916356d8d"
+        },
+        {
+          "path": "src/components/detent/lib/motion.ts",
+          "hash": "a5075ee3f4a3ef65343bd1f29f9bd5835fdd87bf75393e8a71ec31043cf8fbf0",
+          "upstreamHash": "a5075ee3f4a3ef65343bd1f29f9bd5835fdd87bf75393e8a71ec31043cf8fbf0"
+        }
+      ],
+      "installedAt": "2026-12-20T09:14:17.137Z"
+    }
+  }
+}

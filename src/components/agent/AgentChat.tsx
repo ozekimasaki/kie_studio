@@ -9,10 +9,12 @@ import {
   Loader2,
   SendHorizontal,
   Square,
-  Wrench,
 } from 'lucide-react'
 import { agentChatUrl, fetchAgentMessages } from '../../lib/agentApi.ts'
 import { AGENT_UNAVAILABLE_MESSAGE, formatAgentSendError } from '../../lib/agentUnavailable.ts'
+import { AgentStatus } from '@/components/detent/components/agent-status/AgentStatus'
+import { ToolCall } from '@/components/detent/components/tool-call/ToolCall'
+import type { ToolCallField, ToolCallState } from '@/components/detent/components/tool-call/ToolCall'
 import { AgentMediaTaskCard } from './AgentMediaTaskCard.tsx'
 import { readMediaTaskData, type MediaTaskData } from './mediaTaskData.ts'
 
@@ -68,43 +70,43 @@ function toolSummary(part: ToolLikePart): string {
   }
 }
 
+/* 入力/出力のオブジェクトを Detent の行形式へ。深い値は 1 行に潰して見せる。 */
+function fieldsOf(value: unknown): ToolCallField[] {
+  if (!value || typeof value !== 'object') return []
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .slice(0, 12)
+    .map(([key, v]) => {
+      const text =
+        v === null
+          ? '—'
+          : typeof v === 'object'
+            ? JSON.stringify(v)
+            : String(v)
+      return [key, text.length > 160 ? `${text.slice(0, 160)}…` : text] as ToolCallField
+    })
+}
+
 function ToolCard({ part }: { part: ToolLikePart }) {
-  const [open, setOpen] = useState(false)
-  const running = part.state === 'input-available' || part.state === 'input-streaming'
-  const errored = part.state === 'output-error'
+  const summary = toolSummary(part)
+  const state: ToolCallState =
+    part.state === 'output-error'
+      ? 'error'
+      : part.state === 'output-available'
+        ? 'done'
+        : 'running'
   return (
-    <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] text-xs">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-[var(--text-muted)]"
-      >
-        {running ? (
-          <Loader2 size={13} className="animate-spin text-[var(--accent)]" aria-hidden />
-        ) : (
-          <Wrench size={13} aria-hidden />
-        )}
-        <span className="flex-1 truncate font-mono">{toolSummary(part)}</span>
-        {errored && <span className="text-[var(--danger)]">error</span>}
-        {part.state === 'output-available' && (
-          <ChevronRight
-            size={13}
-            aria-hidden
-            className={open ? 'rotate-90 transition-transform' : 'transition-transform'}
-          />
-        )}
-      </button>
-      {open && part.state === 'output-available' && (
-        <pre className="max-h-56 overflow-auto border-t border-[var(--border)] px-3 py-2 whitespace-pre-wrap break-words text-[var(--text-muted)]">
-          {JSON.stringify(part.output, null, 2)}
-        </pre>
-      )}
-      {errored && (
-        <p className="border-t border-[var(--border)] px-3 py-2 text-[var(--danger)]">
-          {part.errorText}
-        </p>
-      )}
-    </div>
+    <ToolCall
+      tool={toolNameOf(part)}
+      state={state}
+      running={`${summary}…`}
+      done={summary}
+      failed={`${summary}・失敗`}
+      input={fieldsOf(part.input)}
+      output={fieldsOf(part.output)}
+      error={part.errorText}
+      minWidth={260}
+    />
   )
 }
 
@@ -298,16 +300,22 @@ function AgentChatSession({
             <MessageBubble key={message.id} message={message} />
           ))}
           {responding && (
-            <p className="flex items-center gap-2 px-1 text-xs text-[var(--text-muted)]">
-              <Loader2 size={13} className="animate-spin" aria-hidden />
-              {status === 'streaming' ? '応答を生成中…' : '送信中…'}
-            </p>
+            <div className="px-1">
+              <AgentStatus
+                status="working"
+                label={status === 'streaming' ? '応答を生成中…' : '送信中…'}
+                size={13}
+              />
+            </div>
           )}
           {status === 'error' && (
-            <p className="flex items-center gap-2 px-1 text-xs text-[var(--danger)]" role="alert">
-              <AlertTriangle size={13} aria-hidden />
-              {error ? formatAgentSendError(error) : AGENT_UNAVAILABLE_MESSAGE}
-            </p>
+            <div className="px-1" role="alert">
+              <AgentStatus
+                status="blocked"
+                label={error ? formatAgentSendError(error) : AGENT_UNAVAILABLE_MESSAGE}
+                size={13}
+              />
+            </div>
           )}
         </div>
       </div>

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/detent/detent.css";
 
 .studio-pressable {
   touch-action: manipulation;
@@ -75,9 +76,17 @@
   --shadow-lg: 0 24px 48px oklch(0.2 0.02 250 / 0.12), 0 4px 12px oklch(0.2 0.02 250 / 0.06);
   --shadow-context: 0 12px 32px oklch(0.2 0.02 250 / 0.08);
 
+  --accent-hover: var(--color-teal-700);
   --ring: oklch(0.48 0.12 210 / 0.35);
   --overlay: oklch(0.15 0.02 250 / 0.45);
   --scrollbar: oklch(0.22 0.02 250 / 0.18);
+
+  /* Component-layer surfaces (theme-dependent; no raw values in rules) */
+  --surface-hover: var(--color-neutral-50);
+  --surface-skeleton: var(--color-neutral-200);
+  --tile-edge: oklch(0 0 0 / 0.1);
+  --fade-surface: oklch(1 0 0 / 0.85);
+  --shadow-xs: 0 1px 2px oklch(0.2 0.02 250 / 0.04);
 
   /* Solid material weights (no glass panels) */
   --material-chrome: var(--surface-raised);
@@ -123,6 +132,160 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+  ── Detent bridge ────────────────────────────────────────────────────────────
+  Precision Light が正、Detent は inherit。detent.css は @import が先頭なので
+  このファイルの :root が後勝ちになり、同名の --bg / --surface / --danger は
+ 我等の値で確定する。ここで行うのは Detent 固有名のほうを OKLCH スケールへ
+  引き直すこと。
+
+  ・shadcn 基本名を先に定義すると Detent の --ink / --line / --surface-2 が
+   そこから生成される。
+  ・Detent は --surface-3 を shadcn の --accent (hover 面) から読むが、我等の
+    --accent はブランド teal なので奪い返す。
+  ・Detent の ai halo (青→紫→桃) は DESIGN.md の purple ban に反するため
+   ブランド hue へ寄せる。
+*/
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* shadcn primitives ← Precision Light */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface-raised);
+  --popover: var(--surface-raised);
+  --primary: var(--accent);
+  --muted: var(--color-neutral-200);
+  --muted-foreground: var(--text-muted);
+  --input: var(--border-strong);
+  --destructive: var(--danger);
+
+  /* Detent 固有の面・色・標高 */
+  --surface-3: var(--color-neutral-200);
+  --plate: var(--color-neutral-0);
+  --ground: var(--color-neutral-100);
+  --leaf: var(--color-neutral-0);
+  --paper: var(--color-neutral-50);
+  --mount: var(--color-neutral-100);
+  --bezel: var(--color-neutral-0);
+  --well: var(--color-neutral-0);
+  --panel: var(--surface);
+  --shell: var(--bg);
+  --dt-card: var(--surface);
+  --dt-accent: var(--accent);
+  --app-root: var(--bg);
+  --chip: var(--accent);
+  --ai-word: var(--accent);
+  --bloom: var(--accent);
+  --focus: var(--ring);
+  --sheet: var(--surface-raised);
+  --sheet-line: var(--border);
+  --trace: oklch(0.22 0.02 250 / 0.22);
+  --pulse: var(--accent);
+
+  /* halo / category accent — brand hue 単色に寄せる */
+  --ai-1: oklch(0.72 0.09 200);
+  --ai-2: oklch(0.62 0.1 205);
+  --ai-3: oklch(0.54 0.1 210);
+  --ai-4: oklch(0.46 0.1 215);
+  --ai-5: oklch(0.8 0.09 195);
+  --ai-ink-1: var(--color-teal-700);
+  --ai-ink-2: var(--color-teal-700);
+  --ai-ink-3: var(--color-teal-600);
+  --ai-ink-4: var(--color-teal-600);
+  --ai-halo: 0.16;
+  --agents: var(--color-teal-600);
+  --data: var(--color-teal-700);
+  --inputs: var(--color-green-600);
+  --feedback: var(--color-amber-600);
+  --essentials: var(--color-teal-600);
+  --marketing: var(--color-red-600);
+
+  /* elevation — cool ink の我等の影を使う */
+  --elev-border: 0 0 0 1px var(--border);
+  --elev-raised: var(--shadow-sm);
+  --elev-raised-hover: 0 0 0 1px var(--border-strong), var(--shadow-xs);
+  --elev-float: var(--shadow-md);
+  --elev-modal: var(--shadow-lg);
+  --elev-field: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+  --elev-field-error: 0 0 0 1px var(--danger),
+    0 0 0 4px oklch(0.55 0.2 25 / 0.14);
+}
+
+:is(.dark, [data-theme='dark']) {
+  color-scheme: dark;
+
+  /* semantic 層だけを差し替える (primitive → semantic → component の 3 層を維持) */
+  --hue: 250;
+  --bg: oklch(0.175 0.007 250);
+  --bg-elevated: oklch(0.245 0.009 250);
+  --bg-panel: oklch(0.205 0.008 250);
+  --surface: oklch(0.205 0.008 250);
+  --surface-raised: oklch(0.245 0.009 250);
+  --surface-hover: oklch(0.285 0.01 250);
+  --surface-skeleton: oklch(0.3 0.01 250);
+  --border: oklch(1 0 0 / 0.13);
+  --border-strong: oklch(1 0 0 / 0.24);
+  --text: oklch(0.95 0.005 210);
+  --text-muted: oklch(0.72 0.014 250);
+  --accent: oklch(0.72 0.11 195);
+  --accent-hover: oklch(0.79 0.1 195);
+  --accent-soft: oklch(0.72 0.11 195 / 0.2);
+  --on-accent: oklch(0.17 0.02 250);
+  --success: oklch(0.74 0.14 155);
+  --on: oklch(0.74 0.14 155);
+  --on-soft: oklch(0.74 0.14 155 / 0.18);
+  --danger: oklch(0.68 0.17 25);
+  --warning: oklch(0.8 0.13 75);
+  --off: oklch(0.6 0.012 250);
+  --off-soft: oklch(0.72 0.014 250 / 0.16);
+  --ring: oklch(0.72 0.11 195 / 0.45);
+  --overlay: oklch(0.02 0.005 250 / 0.62);
+  --scrollbar: oklch(1 0 0 / 0.2);
+  --tile-edge: oklch(1 0 0 / 0.14);
+  --fade-surface: oklch(0.245 0.009 250 / 0.85);
+  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.4);
+  --shadow-md: 0 8px 24px oklch(0 0 0 / 0.45), 0 1px 3px oklch(0 0 0 / 0.35);
+  --shadow-lg: 0 24px 48px oklch(0 0 0 / 0.55),
+    0 4px 12px oklch(0 0 0 / 0.4);
+  --shadow-context: 0 12px 32px oklch(0 0 0 / 0.45);
+
+  /* shadcn primitives (dark) */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface-raised);
+  --popover: var(--surface-raised);
+  --primary: var(--accent);
+  --muted: oklch(0.3 0.01 250);
+  --muted-foreground: var(--text-muted);
+  --input: var(--border-strong);
+  --destructive: var(--danger);
+
+  --surface-3: oklch(0.32 0.011 250);
+  --plate: oklch(0.3 0.01 250);
+  --ground: oklch(0.14 0.006 250);
+  --leaf: oklch(0.205 0.008 250);
+  --paper: oklch(0.205 0.008 250);
+  --mount: oklch(0.245 0.009 250);
+  --bezel: oklch(0.285 0.01 250);
+  --well: oklch(0.245 0.009 250);
+  --panel: var(--surface);
+  --shell: var(--bg);
+  --dt-card: var(--surface);
+  --trace: oklch(1 0 0 / 0.4);
+  --pulse: oklch(1 0 0);
+  --ai-halo: 0.24;
+
+  --elev-border: 0 0 0 1px var(--border);
+  --elev-raised: inset 0 1px 0 oklch(1 0 0 / 0.05), var(--shadow-sm);
+  --elev-raised-hover: inset 0 1px 0 oklch(1 0 0 / 0.06),
+    0 0 0 1px var(--border-strong);
+  --elev-float: inset 0 1px 0 oklch(1 0 0 / 0.06), var(--shadow-md);
+  --elev-modal: inset 0 1px 0 oklch(1 0 0 / 0.06), var(--shadow-lg);
 }
 
 * {
@@ -368,7 +531,7 @@ making white button text inherit the dark ink color (~2:1 contrast).
 
 .studio-btn:hover:not(:disabled) {
   border-color: var(--border-strong);
-  background: var(--color-neutral-50);
+  background: var(--surface-hover);
 }
 
 .studio-btn-primary {
@@ -390,7 +553,7 @@ making white button text inherit the dark ink color (~2:1 contrast).
 }
 
 .studio-btn-primary:hover:not(:disabled) {
-  background: var(--color-teal-700);
+  background: var(--accent-hover);
 }
 
 /* Toolbar / inline primary — same layer so width:100% is overridden. */
@@ -407,7 +570,7 @@ making white button text inherit the dark ink color (~2:1 contrast).
 /* Skeleton — loading placeholder that reads as "content is coming" */
 .studio-skeleton {
   border-radius: var(--radius-sm);
-  background: var(--color-neutral-200);
+  background: var(--surface-skeleton);
   animation: studio-pulse 1.2s ease-in-out infinite;
 }
 
@@ -427,7 +590,7 @@ making white button text inherit the dark ink color (~2:1 contrast).
   font-weight: 700;
   color: var(--accent);
   cursor: pointer;
-  box-shadow: 0 1px 2px oklch(0.2 0.02 250 / 0.04);
+  box-shadow: var(--shadow-xs);
   transition:
     background-color 0.15s ease-out,
     color 0.15s ease-out,
@@ -484,8 +647,8 @@ making white button text inherit the dark ink color (~2:1 contrast).
   background: linear-gradient(
     to top,
     var(--surface-raised) 55%,
-    oklch(1 0 0 / 0.85) 78%,
-    oklch(1 0 0 / 0)
+    var(--fade-surface) 78%,
+    transparent
   );
 }
 
@@ -543,7 +706,7 @@ making white button text inherit the dark ink color (~2:1 contrast).
   overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--bg);
-  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline: 1px solid var(--tile-edge);
   outline-offset: -1px;
 }
 
@@ -572,6 +735,13 @@ making white button text inherit the dark ink color (~2:1 contrast).
     --border: var(--color-neutral-900);
     --border-strong: var(--color-neutral-900);
     --text-muted: var(--color-neutral-800);
+  }
+
+  :is(.dark, [data-theme='dark']) {
+    --border: oklch(1 0 0 / 0.5);
+    --border-strong: oklch(1 0 0 / 0.62);
+    --text-muted: oklch(0.86 0.01 250);
+    --tile-edge: oklch(1 0 0 / 0.5);
   }
 
   .material {
